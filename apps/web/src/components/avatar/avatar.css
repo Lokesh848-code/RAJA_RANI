@@ -1,0 +1,69 @@
+/* A chosen face inside any round medallion */
+.player-avatar { overflow: hidden; }
+.player-avatar > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+/* Portrait picker */
+.avatar-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.avatar-tabs button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(214, 164, 72, 0.45);
+  border-radius: 999px;
+  background: rgba(20, 5, 5, 0.45);
+  color: var(--ivory-cream);
+  font: 700 14px var(--font-heading);
+  transition: background 0.2s, color 0.2s;
+}
+.avatar-tabs button:hover { background: rgba(214, 164, 72, 0.2); }
+.avatar-tabs button[aria-pressed="true"] { background: linear-gradient(180deg, #ffe9a6, #c48a31); border-color: #ffe9a6; color: #3a0a0e; }
+.avatar-tabs button:focus-visible,
+.avatar-choice:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+.avatar-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--ivory-cream);
+  font: 600 14px/1.25 var(--font-body);
+  text-align: center;
+  transition: background 0.2s, border-color 0.2s;
+}
+.avatar-choice img { width: min(100%, 158px); filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5)); transition: transform 0.25s; }
+.avatar-choice:hover:not(:disabled) img { transform: translateY(-4px) scale(1.03); }
+.avatar-choice.is-on { border-color: #e9bf5e; background: rgba(246, 215, 123, 0.13); color: var(--gold-highlight); }
+.avatar-choice.is-saving img { opacity: 0.6; }
+.avatar-choice i {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #3a0a0e;
+  background: linear-gradient(180deg, #ffe9a6, #c48a31);
+}
+.avatar-choice i svg { width: 16px; height: 16px; stroke-width: 3; }
+.avatar-status { text-align: center; font: 500 14px/1.45 var(--font-body); color: var(--parchment-muted); }
+.avatar-status.is-error { color: #ffb4a0; }
+@media (max-width: 480px) {
+  .avatar-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 4px; }
+  .avatar-tabs button { padding: 0 11px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar-choice img { transition: none; }
+}

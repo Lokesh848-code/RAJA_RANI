@@ -1,0 +1,1347 @@
+/* ==========================================================================
+   Raja Rani landing: the living courtyard
+   ========================================================================== */
+
+.rr-root {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #1f1008;
+  color: #f7eedb;
+  /* entrance speed: 1 on a first visit, faster for returning players */
+  --k: 1;
+  --mx: 0;
+  --my: 0;
+}
+.rr-root[data-returning="true"] {
+  --k: 0.55;
+}
+
+/* --------------------------------------------------------------------------
+   World and the aspect-locked stage
+   The stage keeps the artwork's shape (16:9, or 9:16 on portrait screens),
+   covers the viewport, and holds the throne at a fixed height of the screen.
+   Its top never drops below 4% of the art, so the title plaque stays in view
+   on ultrawide screens.
+   -------------------------------------------------------------------------- */
+.rr-world {
+  --ar: 1.7778;
+  --fy: 0.31;
+  --sw: max(100vw, calc(100dvh * var(--ar)));
+  --sh: calc(var(--sw) / var(--ar));
+  --top: max(calc((100dvh - var(--sh)) * var(--fy)), calc(var(--sh) * -0.04));
+  --throne-y: calc(var(--top) + var(--sh) * var(--fy));
+  --u: calc(var(--sw) / 100); /* 1% of the stage width */
+  --lamp: 5;
+  --smoke: 1;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+@media (orientation: portrait) {
+  .rr-world {
+    --ar: 0.5625;
+    --fy: 0.355;
+    --top: max(calc((100dvh - var(--sh)) * var(--fy)), calc(var(--sh) * -0.12));
+    --lamp: 9;
+    --smoke: 1.7;
+  }
+}
+
+.rr-settle,
+.rr-breathe {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% var(--throne-y);
+}
+.rr-settle {
+  animation: rr-settle calc(0.9s * var(--k)) cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rr-settle {
+  from {
+    transform: scale(1.05);
+  }
+}
+/* Touch screens: no pointer, so the court breathes very gently instead */
+.rr-world.is-touch .rr-breathe {
+  animation: rr-kenburns 18s ease-in-out infinite alternate;
+}
+@keyframes rr-kenburns {
+  to {
+    transform: scale(1.035);
+  }
+}
+
+/* Click: a quick zoom toward the throne */
+.rr-breathe {
+  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.rr-world.is-zooming .rr-breathe {
+  animation: none;
+  transform: scale(1.32);
+  transition: transform 0.65s cubic-bezier(0.6, 0.05, 0.4, 1);
+}
+
+.rr-stage {
+  position: absolute;
+  left: calc((100vw - var(--sw)) / 2);
+  top: var(--top);
+  width: var(--sw);
+  height: var(--sh);
+}
+.rr-par-court {
+  transform: translate3d(calc(var(--mx) * -6px), calc(var(--my) * -6px), 0);
+}
+.rr-par-fx {
+  transform: translate3d(calc(var(--mx) * -12px), calc(var(--my) * -12px), 0);
+}
+/* The artwork is already bright, so the beams are drawn as a pale light
+   wash rather than a screen blend (which barely shows on sunlit stone). */
+.rr-light {
+  mix-blend-mode: normal;
+}
+
+.rr-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+/* An element pinned to a point of the artwork (see courtAnchors.ts) */
+.rr-at {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+}
+@media (orientation: portrait) {
+  .rr-at {
+    left: var(--px);
+    top: var(--py);
+  }
+}
+
+/* The thief: painted at the same scale as the courtiers (108px on the 1600px
+   art, 108px on the 900px portrait art); the anchor is the ground at his feet */
+.rr-thief {
+  width: calc(var(--u) * 4.54);
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -95%);
+  user-select: none;
+}
+@media (orientation: portrait) {
+  .rr-thief {
+    width: calc(var(--u) * 8.07);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Environment effects
+   -------------------------------------------------------------------------- */
+
+/* Throne god-rays: slow-breathing beams radiating from behind the pavilion */
+.rr-rays {
+  width: calc(var(--u) * 78);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  animation: rr-bloom calc(0.7s * var(--k)) ease-out calc(0.3s * var(--k)) both;
+}
+@media (orientation: portrait) {
+  .rr-rays {
+    width: calc(var(--u) * 150);
+  }
+}
+@keyframes rr-bloom {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+}
+.rr-rays-cone {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 236, 180, 0) 0deg,
+    rgba(255, 242, 205, 0.8) 4deg,
+    rgba(255, 228, 160, 0.9) 6deg,
+    rgba(255, 236, 180, 0) 11deg,
+    rgba(255, 236, 180, 0) 23deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 0 6%, #000 14%, rgba(0, 0, 0, 0.75) 34%, transparent 66%),
+    linear-gradient(to bottom, #000 0 50%, transparent 80%);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(circle, transparent 0 6%, #000 14%, rgba(0, 0, 0, 0.75) 34%, transparent 66%),
+    linear-gradient(to bottom, #000 0 50%, transparent 80%);
+  mask-composite: intersect;
+  animation: rr-rays-breathe 7s ease-in-out infinite alternate, rr-rays-drift 38s ease-in-out infinite alternate;
+}
+.rr-rays-cone--b {
+  rotate: 11deg;
+  animation-duration: 9.5s, 52s;
+  animation-delay: -3s, -10s;
+  animation-direction: alternate-reverse, alternate;
+}
+@keyframes rr-rays-breathe {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+@keyframes rr-rays-drift {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+
+/* Sunset haze drifting across the sky behind the domes */
+.rr-haze {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 26%;
+  mix-blend-mode: screen;
+  opacity: 0.38;
+  background-image: radial-gradient(ellipse 22% 42% at 30% 45%, rgba(255, 214, 160, 0.55), transparent 70%),
+    radial-gradient(ellipse 18% 30% at 75% 30%, rgba(255, 190, 140, 0.45), transparent 70%);
+  background-size: 70% 100%;
+  background-repeat: repeat-x;
+  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  animation: rr-haze 70s linear infinite;
+}
+@media (orientation: portrait) {
+  .rr-haze {
+    height: 22%;
+    background-size: 140% 100%;
+  }
+}
+@keyframes rr-haze {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+.rr-dome-glow {
+  width: calc(var(--u) * 12);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 220, 160, 0.28), transparent 65%);
+}
+@media (orientation: portrait) {
+  .rr-dome-glow {
+    width: calc(var(--u) * 26);
+  }
+}
+
+/* RAJA RANI plaque: a gold glint sweeps across the title */
+.rr-plaque-glint {
+  position: absolute;
+  left: var(--l);
+  top: var(--t);
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+  border-radius: 10% / 38%;
+  mix-blend-mode: screen;
+}
+@media (orientation: portrait) {
+  .rr-plaque-glint {
+    left: var(--pl);
+    top: var(--pt);
+    width: var(--pw);
+    height: var(--ph);
+  }
+}
+.rr-plaque-glint::after {
+  content: "";
+  position: absolute;
+  top: -60%;
+  left: 0;
+  width: 24%;
+  height: 220%;
+  background: linear-gradient(90deg, transparent, rgba(255, 238, 180, 0.65), transparent);
+  transform: translateX(-160%) rotate(18deg);
+  animation: rr-glint 7.5s ease-in-out 1.5s infinite;
+}
+@keyframes rr-glint {
+  0%,
+  72% {
+    transform: translateX(-160%) rotate(18deg);
+  }
+  92%,
+  100% {
+    transform: translateX(520%) rotate(18deg);
+  }
+}
+
+/* Lamps, braziers and the minister's desk lamp */
+.rr-lamp {
+  width: calc(var(--u) * var(--lamp) * var(--s, 1));
+  aspect-ratio: 1;
+  transform: translate(-50%, -58%);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle,
+    rgba(255, 214, 140, 0.75) 0%,
+    rgba(255, 160, 60, 0.38) 26%,
+    rgba(255, 120, 30, 0.12) 48%,
+    transparent 70%
+  );
+  animation-name: rr-flicker;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes rr-flicker {
+  0% {
+    opacity: 0.62;
+    scale: 0.94;
+  }
+  23% {
+    opacity: 0.95;
+    scale: 1.04;
+  }
+  41% {
+    opacity: 0.72;
+    scale: 0.98;
+  }
+  67% {
+    opacity: 1;
+    scale: 1.07;
+  }
+  100% {
+    opacity: 0.8;
+    scale: 1;
+  }
+}
+
+/* Incense smoke: soft puffs curling up from each urn */
+.rr-smoke {
+  width: calc(var(--u) * 5 * var(--smoke));
+  height: calc(var(--u) * 13 * var(--smoke));
+  transform: translate(-50%, -100%);
+}
+.rr-puff {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 55%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 246, 228, 0.6), rgba(255, 236, 200, 0.18) 45%, transparent 70%);
+  filter: blur(10px);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: rr-smoke 8.4s linear infinite;
+}
+@keyframes rr-smoke {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.45);
+  }
+  14% {
+    opacity: 0.6;
+  }
+  38% {
+    transform: translate(-28%, calc(var(--u) * -4 * var(--smoke))) scale(1.05);
+  }
+  68% {
+    opacity: 0.32;
+    transform: translate(-72%, calc(var(--u) * -8 * var(--smoke))) scale(1.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-40%, calc(var(--u) * -12 * var(--smoke))) scale(2.3);
+  }
+}
+
+/* Banners: a slow sheen ripples across the cloth */
+.rr-flag {
+  width: calc(var(--u) * 2.6);
+  height: calc(var(--u) * 5);
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  mix-blend-mode: screen;
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 228, 180, 0.38) 50%, transparent 62%);
+  background-size: 320% 100%;
+  animation: rr-flag 6.5s ease-in-out infinite;
+}
+@media (orientation: portrait) {
+  .rr-flag {
+    width: calc(var(--u) * 5);
+    height: calc(var(--u) * 9);
+  }
+}
+@keyframes rr-flag {
+  0%,
+  40% {
+    background-position: 100% 0;
+  }
+  80%,
+  100% {
+    background-position: 0 0;
+  }
+}
+
+.rr-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Depth vignette in dark mahogany, a little heavier under the controls */
+.rr-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 40%, transparent 55%, rgba(31, 16, 8, 0.6) 100%),
+    linear-gradient(to top, rgba(31, 16, 8, 0.55), transparent 26%);
+  transition: background-color 0.5s;
+}
+.rr-world.is-dim .rr-vignette {
+  background-color: rgba(10, 4, 2, 0.38);
+}
+
+/* Enter transition: golden flash and crimson velvet curtains */
+.rr-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% var(--throne-y),
+    rgba(255, 240, 190, 0.95),
+    rgba(255, 196, 90, 0.45) 26%,
+    transparent 62%
+  );
+}
+.rr-world.is-zooming .rr-flash {
+  animation: rr-flash 0.65s ease-in both;
+}
+@keyframes rr-flash {
+  0% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+.rr-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 18%),
+    repeating-linear-gradient(
+      90deg,
+      #4a0b10 0,
+      #7a1620 calc(var(--u) * 1.6),
+      #5c0f14 calc(var(--u) * 3),
+      #3a080c calc(var(--u) * 4)
+    );
+  box-shadow: inset 0 -6px 0 #b8862e;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.rr-curtain--l {
+  left: 0;
+  transform: translateX(-102%);
+  border-right: 3px solid #d4a13b;
+}
+.rr-curtain--r {
+  right: 0;
+  transform: translateX(102%);
+  border-left: 3px solid #d4a13b;
+}
+.rr-world.is-zooming .rr-curtain {
+  transform: translateX(0);
+  transition: transform 0.6s cubic-bezier(0.55, 0, 0.35, 1) 0.1s;
+}
+
+/* Fade in from dark mahogany */
+.rr-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #1f1008;
+  pointer-events: none;
+  opacity: 0;
+  animation: rr-intro calc(0.4s * var(--k)) ease-out both;
+}
+@keyframes rr-intro {
+  from {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Courtyard role inspection
+   -------------------------------------------------------------------------- */
+.rr-spot {
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.rr-spot-ring {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(246, 215, 123, 0.95);
+  background: radial-gradient(circle, rgba(246, 215, 123, 0.35) 0 22%, rgba(246, 215, 123, 0.08) 45%, transparent 70%);
+  box-shadow: 0 0 0 2px rgba(58, 10, 14, 0.6), 0 0 18px rgba(246, 215, 123, 0.6);
+  cursor: pointer;
+  animation: rr-spot 2.4s ease-in-out infinite;
+}
+.rr-spot-ring::after {
+  content: "";
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  background: #fff0b3;
+  box-shadow: 0 0 8px #f6d77b;
+}
+.rr-spot-ring:hover,
+.rr-spot-ring[aria-expanded="true"] {
+  border-color: #fff0b3;
+  box-shadow: 0 0 0 2px rgba(58, 10, 14, 0.6), 0 0 28px rgba(255, 220, 140, 0.95);
+}
+.rr-spot-ring:focus-visible {
+  outline: 3px solid #f6d77b;
+  outline-offset: 3px;
+}
+@keyframes rr-spot {
+  0%,
+  100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+.rr-spot-card {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  width: 236px;
+  translate: -50% 6px;
+  opacity: 0;
+  visibility: hidden;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fbf1dc, #ecd8ac);
+  color: #3a1a08;
+  border: 1.5px solid #d4a13b;
+  box-shadow: 0 0 0 3px #5c0f14, 0 0 0 4.5px #b8862e, 0 14px 30px rgba(0, 0, 0, 0.55);
+  transition: opacity 0.2s, translate 0.2s, visibility 0.2s;
+  pointer-events: none;
+}
+.rr-spot-card.is-below {
+  bottom: auto;
+  top: calc(100% + 12px);
+  translate: -50% -6px;
+}
+.rr-spot-card.is-open {
+  opacity: 1;
+  visibility: visible;
+  translate: -50% 0;
+}
+@media (orientation: landscape) {
+  .rr-spot-card.is-edge {
+    left: 0;
+    translate: 0 6px;
+  }
+  .rr-spot-card.is-edge.is-open {
+    translate: 0 0;
+  }
+}
+.rr-spot-title {
+  margin: 0;
+  padding: 7px 12px;
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe9a8;
+  background: linear-gradient(180deg, #9b1b24, #5c0f14);
+  border-bottom: 1.5px solid #d4a13b;
+}
+.rr-spot-roles {
+  margin: 0;
+  padding: 8px 12px 2px;
+  list-style: none;
+}
+.rr-spot-roles li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 2px 0;
+}
+.rr-spot-roles strong {
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  color: #7a1018;
+}
+.rr-spot-text {
+  margin: 0;
+  padding: 4px 12px 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4a2a12;
+}
+
+/* --------------------------------------------------------------------------
+   Foreground controls
+   -------------------------------------------------------------------------- */
+.rr-hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 12px max(5vh, 18px);
+  padding-bottom: max(5vh, calc(env(safe-area-inset-bottom) + 14px));
+  transform: translate3d(calc(var(--mx) * 3px), calc(var(--my) * 3px), 0);
+  animation: rr-rise calc(0.5s * var(--k)) cubic-bezier(0.2, 0.8, 0.2, 1) calc(0.45s * var(--k)) both;
+}
+@keyframes rr-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+/* ---- Enter the Court ---- */
+.rr-cta-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rr-cta-orn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+.rr-cta {
+  position: relative;
+  display: block;
+  padding: 3px;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #fff0b3 0%, #d4a13b 48%, #7d5315 100%);
+  box-shadow: 0 0 0 1px #3a1a05, 0 0 22px rgba(246, 215, 123, 0.28), 0 12px 26px rgba(0, 0, 0, 0.6);
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s;
+}
+.rr-cta:hover {
+  transform: scale(1.03);
+  box-shadow: 0 0 0 1px #3a1a05, 0 0 40px 8px rgba(246, 200, 100, 0.55), 0 14px 30px rgba(0, 0, 0, 0.6);
+}
+.rr-cta:active {
+  transform: scale(0.97);
+  transition-duration: 0.12s;
+}
+.rr-cta:focus-visible {
+  outline: 3px solid #f6d77b;
+  outline-offset: 5px;
+}
+.rr-cta:disabled {
+  cursor: progress;
+}
+.rr-cta-ring {
+  display: block;
+  padding: 3px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #a3202a, #5c0f14 60%, #2e070a);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 190, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+}
+.rr-cta-face {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px clamp(20px, 3.4vw, 38px);
+  border-radius: 10px;
+  background: linear-gradient(
+    180deg,
+    #fff4c8 0%,
+    #f3d27e 22%,
+    #dcab4c 49%,
+    #bb8429 51%,
+    #e2b65b 80%,
+    #f7de92 100%
+  );
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 6px rgba(90, 50, 10, 0.55),
+    inset 0 0 0 1px rgba(122, 80, 20, 0.5);
+}
+.rr-cta-crown {
+  width: 30px;
+  height: 23px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 0 rgba(255, 244, 205, 0.8));
+}
+.rr-cta-label {
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: clamp(16px, 1.45vw, 21px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #3d1a06;
+  text-shadow: 0 1px 0 rgba(255, 246, 214, 0.75), 0 -1px 0 rgba(60, 25, 5, 0.3);
+}
+.rr-cta-arrow {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: #3d1a06;
+  filter: drop-shadow(0 1px 0 rgba(255, 244, 205, 0.7));
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.rr-cta:hover .rr-cta-arrow,
+.rr-cta:focus-visible .rr-cta-arrow {
+  transform: translateX(4px);
+}
+.rr-cta-sweep {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 26%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
+  transform: translateX(-160%) skewX(-22deg);
+  animation: rr-sweep 4s ease-in-out 1.2s infinite;
+}
+@keyframes rr-sweep {
+  0% {
+    transform: translateX(-160%) skewX(-22deg);
+  }
+  28%,
+  100% {
+    transform: translateX(520%) skewX(-22deg);
+  }
+}
+.rr-cta-embers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rr-cta-embers span {
+  position: absolute;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff5c8, #f7a823 60%, transparent 72%);
+  box-shadow: 0 0 7px #ffb347;
+  animation: rr-ember 0.95s ease-out both;
+}
+@keyframes rr-ember {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--rise) * -1)) scale(0.35);
+  }
+}
+
+/* ---- Link ribbon ---- */
+.rr-ribbon {
+  position: relative;
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 0 clamp(28px, 6vw, 64px);
+  background: rgba(28, 12, 8, 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent);
+}
+.rr-ribbon::before,
+.rr-ribbon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 161, 59, 0.95) 20%, rgba(246, 215, 123, 1) 50%, rgba(212, 161, 59, 0.95) 80%, transparent);
+}
+.rr-ribbon::before {
+  top: 0;
+}
+.rr-ribbon::after {
+  bottom: 0;
+}
+.rr-ribbon-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #f7eedb;
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.rr-ribbon-link::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 9px;
+  height: 1.5px;
+  background: #f6d77b;
+  box-shadow: 0 0 6px rgba(246, 215, 123, 0.8);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.rr-ribbon-link:hover,
+.rr-ribbon-link:focus-visible,
+.rr-ribbon-link[aria-pressed="true"] {
+  color: #fff7e2;
+}
+.rr-ribbon-link:hover::after,
+.rr-ribbon-link:focus-visible::after,
+.rr-ribbon-link[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+.rr-ribbon-link:focus-visible {
+  outline: 2px solid #f6d77b;
+  outline-offset: -4px;
+  border-radius: 6px;
+}
+.rr-ribbon-link--quiet {
+  font-size: 12.5px;
+  color: #e8d6ae;
+}
+.rr-ribbon-gem {
+  color: #f6d77b;
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(246, 215, 123, 0.95);
+  user-select: none;
+}
+
+/* ---- Court Entrance: the sign-in panel, framed like the Enter button ---- */
+.rr-cta-wrap--block {
+  width: 100%;
+}
+.rr-cta-wrap--block .rr-cta {
+  flex: 1;
+  min-width: 0;
+}
+.rr-cta-wrap--block .rr-cta-face {
+  justify-content: center;
+  padding-inline: 12px;
+}
+.rr-cta-wrap--block .rr-cta-label {
+  font-size: 16px;
+  letter-spacing: 0.1em;
+}
+.rr-gate-wrap {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 54px 16px 16px; /* the crown stands above the frame */
+}
+/* Gold rim > crimson enamel ring > velvet face, the same build as .rr-cta */
+.rr-gate {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 484px;
+  max-height: 100%;
+  padding: 3px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fff0b3 0%, #d4a13b 48%, #7d5315 100%);
+  box-shadow: 0 0 0 1px #3a1a05, 0 0 44px rgba(246, 215, 123, 0.3), 0 26px 60px rgba(0, 0, 0, 0.7);
+}
+.rr-gate-ring {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 21px;
+  background: linear-gradient(180deg, #a3202a, #5c0f14 60%, #2e070a);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 190, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+}
+.rr-gate-face {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b8862e transparent;
+  padding: 42px 34px 18px;
+  border-radius: 17px;
+  border: 1.5px solid #d4a13b;
+  text-align: center;
+  background: radial-gradient(ellipse 90% 55% at 50% 0%, rgba(196, 44, 54, 0.55), transparent 70%),
+    linear-gradient(180deg, #64111a 0%, #470b11 55%, #2c0609 100%);
+  box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.5);
+}
+.rr-gate-crown {
+  position: absolute;
+  z-index: 2;
+  top: -44px;
+  left: 50%;
+  width: 104px;
+  height: auto;
+  transform: translateX(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6));
+}
+.rr-gate-corner {
+  position: absolute;
+  z-index: 1;
+  width: 54px;
+  height: 54px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+.rr-gate-corner--tl { top: 9px; left: 9px; }
+.rr-gate-corner--tr { top: 9px; right: 9px; transform: scaleX(-1); }
+.rr-gate-corner--bl { bottom: 9px; left: 9px; transform: scaleY(-1); }
+.rr-gate-corner--br { bottom: 9px; right: 9px; transform: scale(-1, -1); }
+.rr-gate-close {
+  position: absolute;
+  z-index: 3;
+  top: -22px;
+  right: -20px;
+}
+.rr-gate-title {
+  margin: 0;
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f3d27e;
+  background: linear-gradient(180deg, #fff4c8 0%, #f3d27e 38%, #d4a13b 62%, #f7de92 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 1px rgba(20, 3, 4, 0.85));
+}
+.rr-gate-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 9px auto 7px;
+  max-width: 260px;
+}
+.rr-gate-rule::before,
+.rr-gate-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #f6d77b);
+}
+.rr-gate-rule::after {
+  transform: scaleX(-1);
+}
+.rr-gate-sub,
+.rr-gate-note {
+  margin: 0;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f0dfb8;
+}
+.rr-gate-note {
+  margin-top: 14px;
+}
+.rr-gate-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #d4a13b;
+  background: linear-gradient(180deg, #fbf1dc, #ecd8ac);
+  box-shadow: 0 0 0 3px #5c0f14, 0 0 0 4px #b8862e;
+  color: #7a1018;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: left;
+}
+.rr-gate-error svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.rr-gate-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+.rr-gate-form .rr-cta-wrap {
+  margin-top: 8px;
+}
+.rr-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.rr-field-label,
+.rr-field-link {
+  font-family: var(--font-cinzel), "Cinzel", Georgia, serif;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #f6d77b;
+}
+.rr-field-label {
+  text-transform: uppercase;
+}
+.rr-field-link {
+  letter-spacing: 0.04em;
+  color: #f7eedb;
+  text-decoration: underline;
+  text-decoration-color: rgba(246, 215, 123, 0.6);
+  text-underline-offset: 3px;
+}
+.rr-field-link:hover {
+  color: #fff7e2;
+  text-decoration-color: #f6d77b;
+}
+.rr-field-link:focus-visible {
+  outline: 2px solid #f6d77b;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+/* Engraved wells set into the velvet */
+.rr-field {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1.5px solid #b8862e;
+  background: linear-gradient(180deg, #1c0406, #2b070a);
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 232, 163, 0.28);
+  color: #fff7e2;
+  caret-color: #f6d77b;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 16px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.rr-field::placeholder {
+  color: #b3936a;
+  opacity: 1;
+}
+.rr-field:hover {
+  border-color: #d4a13b;
+}
+.rr-field:focus {
+  outline: none;
+  border-color: #fff0b3;
+  box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.7), 0 0 0 2px #d4a13b, 0 0 18px rgba(246, 215, 123, 0.45);
+}
+/* Saved logins: keep the browser from painting the field pale blue */
+.rr-field:-webkit-autofill {
+  -webkit-text-fill-color: #fff7e2;
+  box-shadow: inset 0 0 0 60px #2b070a;
+}
+.rr-field:-webkit-autofill:focus {
+  box-shadow: inset 0 0 0 60px #2b070a, 0 0 0 2px #d4a13b, 0 0 18px rgba(246, 215, 123, 0.45);
+}
+.rr-gate-ribbon {
+  flex-wrap: nowrap;
+  margin-top: 6px;
+  padding: 0 8px;
+  /* fades in its own background: the ribbon mask would clip the narrow links */
+  background: linear-gradient(90deg, transparent, rgba(20, 3, 5, 0.6) 16%, rgba(20, 3, 5, 0.6) 84%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.rr-gate-ribbon .rr-ribbon-link {
+  white-space: nowrap;
+}
+
+.rr-gate-error--good {
+  color: #1f4a2a;
+}
+.rr-field-box {
+  position: relative;
+}
+.rr-field--eye {
+  padding-right: 50px;
+}
+.rr-field-eye {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 100%;
+  border-radius: 10px;
+  color: #d9b56b;
+  cursor: pointer;
+}
+.rr-field-eye svg {
+  width: 19px;
+  height: 19px;
+}
+.rr-field-eye:hover {
+  color: #fff0b3;
+}
+.rr-field-eye:focus-visible {
+  outline: 2px solid #f6d77b;
+  outline-offset: -4px;
+}
+.rr-field-hint {
+  margin: 6px 0 0;
+  text-align: left;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: 13px;
+  color: #dfc89e;
+}
+/* Register: the two passwords share a row where there is room */
+@media (min-width: 460px) {
+  .rr-gate-form--pairs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .rr-gate-form--pairs > :nth-child(1),
+  .rr-gate-form--pairs > :nth-child(2),
+  .rr-gate-form--pairs > .rr-cta-wrap {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Utility medallions ---- */
+.rr-utils {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 20;
+  display: flex;
+  gap: 12px;
+  animation: rr-rise calc(0.5s * var(--k)) ease-out calc(0.5s * var(--k)) both;
+}
+.rr-medal {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: #f6d77b;
+  background: radial-gradient(circle at 50% 32%, #8e1c24 0%, #5c0f14 55%, #2e070a 100%);
+  border: 2px solid #d4a13b;
+  box-shadow: 0 0 0 3px #3a0a0e, 0 0 0 4.5px #7d5315, inset 0 1px 0 rgba(255, 232, 163, 0.5),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.45), 0 6px 14px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 0.25s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
+}
+.rr-medal svg {
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+.rr-medal:hover {
+  transform: translateY(-1px) scale(1.05);
+  box-shadow: 0 0 0 3px #3a0a0e, 0 0 0 4.5px #d4a13b, inset 0 1px 0 rgba(255, 232, 163, 0.5),
+    0 0 18px rgba(246, 215, 123, 0.55), 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+.rr-medal[aria-pressed="true"] {
+  border-color: #fff0b3;
+  color: #fff0b3;
+  box-shadow: 0 0 0 3px #3a0a0e, 0 0 0 4.5px #f6d77b, inset 0 0 12px rgba(246, 215, 123, 0.35),
+    0 0 20px rgba(246, 215, 123, 0.6), 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+.rr-medal:focus-visible {
+  outline: 3px solid #f6d77b;
+  outline-offset: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Smaller screens
+   -------------------------------------------------------------------------- */
+@media (max-width: 560px) {
+  .rr-cta-orn {
+    width: 26px;
+    height: 26px;
+  }
+  .rr-cta-face {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  .rr-cta-label {
+    font-size: 15px;
+    letter-spacing: 0.1em;
+  }
+  .rr-cta-crown {
+    width: 24px;
+    height: 18px;
+  }
+  .rr-ribbon {
+    padding: 0 22px;
+  }
+  .rr-ribbon-link {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .rr-ribbon-link::after {
+    left: 9px;
+    right: 9px;
+  }
+  .rr-medal {
+    width: 44px;
+    height: 44px;
+  }
+  .rr-gate-face {
+    padding: 38px 18px 14px;
+  }
+  .rr-gate-title {
+    font-size: 23px;
+  }
+  .rr-gate-close {
+    right: -9px;
+  }
+  .rr-cta-wrap--block .rr-cta-label {
+    font-size: 14px;
+    letter-spacing: 0.06em;
+  }
+  .rr-gate-ribbon {
+    padding: 0;
+  }
+  .rr-gate-ribbon .rr-ribbon-link {
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+  }
+}
+/* Phones: the finials give their room to the button, then the arrow does */
+@media (max-width: 440px) {
+  .rr-cta-wrap--block .rr-cta-orn {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .rr-cta-wrap--block .rr-cta-arrow {
+    display: none;
+  }
+  .rr-gate-title {
+    font-size: 20px;
+  }
+  .rr-gate-ribbon .rr-ribbon-link {
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
+}
+@media (orientation: portrait) {
+  .rr-gate-wrap {
+    align-items: flex-end;
+    padding-top: 118px; /* clears the medallions as well as the crown */
+  }
+}
+@media (max-height: 560px) {
+  .rr-hero {
+    padding-bottom: 10px;
+  }
+  .rr-ribbon {
+    margin-top: 8px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Motion off (toggle) and reduced motion: a still, fully styled court
+   -------------------------------------------------------------------------- */
+.rr-root[data-motion="off"] *,
+.rr-root[data-motion="off"] *::before,
+.rr-root[data-motion="off"] *::after {
+  animation: none !important;
+}
+.rr-root[data-motion="off"] .rr-par-court,
+.rr-root[data-motion="off"] .rr-par-fx,
+.rr-root[data-motion="off"] .rr-hero {
+  transform: none;
+}
+.rr-root[data-motion="off"] .rr-puff {
+  display: none;
+}
+.rr-root[data-motion="off"] .rr-rays-cone {
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-root *,
+  .rr-root *::before,
+  .rr-root *::after {
+    animation: none !important;
+  }
+  .rr-par-court,
+  .rr-par-fx,
+  .rr-hero {
+    transform: none !important;
+  }
+  .rr-puff {
+    display: none;
+  }
+  .rr-rays-cone {
+    opacity: 0.4;
+  }
+  .rr-breathe,
+  .rr-cta,
+  .rr-curtain {
+    transition: none !important;
+  }
+}

@@ -1,27 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Navbar } from "@/components/Navbar";
-import {
-  Crown,
-  Play,
-  Users,
-  PlusCircle,
-  Hash,
-  Sparkles,
-  Trophy,
-  Loader2,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { copyToClipboard } from "@/lib/clipboard";
+import { AlertCircle, Check, Copy, Lock, Play, RefreshCw, Users } from "lucide-react";
+import { DarbarShell, DarbarLoading } from "@/components/darbar/DarbarShell";
+import { RoyalCrest } from "@/components/darbar/RoyalCrest";
+import { RoyalCard } from "@/components/darbar/RoyalCard";
+import { RoyalButton } from "@/components/darbar/RoyalButton";
+import { MandalaRing } from "@/components/darbar/ornaments";
+import { useDarbarSound } from "@/components/darbar/useDarbarSound";
+import { PlayWithAiCard } from "@/components/bots/PlayWithAiCard";
 
 export default function LobbyPage() {
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
+  const sound = useDarbarSound();
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [refreshSpin, setRefreshSpin] = useState(false);
   const router = useRouter();
 
   const [publicRooms, setPublicRooms] = useState<any[]>([]);
+  /** A match still being played in which this player has a seat. */
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [loadingRooms, setLoadingRooms] = useState(false);
 
   // Form states
@@ -44,15 +46,14 @@ export default function LobbyPage() {
   }, [authLoading, user, router]);
 
   const fetchRooms = async () => {
-    if (!token) return;
+    if (!user) return;
     setLoadingRooms(true);
     try {
-      const res = await fetch("/api/rooms", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch("/api/rooms");
       const data = await res.json();
       if (data.success) {
         setPublicRooms(data.rooms);
+        setActiveRoomCode(data.activeRoomCode ?? null);
       }
     } catch (e) {
       console.error(e);
@@ -62,25 +63,22 @@ export default function LobbyPage() {
   };
 
   useEffect(() => {
-    if (token) {
+    if (user) {
       fetchRooms();
     }
-  }, [token]);
+  }, [user?.id]);
 
   // Create Room
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
+    if (!user) return;
     setCreating(true);
     setError("");
 
     try {
       const res = await fetch("/api/rooms", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           maxPlayers,
           isPrivate,
@@ -104,7 +102,7 @@ export default function LobbyPage() {
   // Join Room by Code
   const handleJoinByCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !joinCode.trim()) return;
+    if (!user || !joinCode.trim()) return;
     setJoining(true);
     setError("");
 
@@ -112,7 +110,6 @@ export default function LobbyPage() {
       const code = joinCode.trim().toUpperCase();
       const res = await fetch(`/api/rooms/${code}/join`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
       });
 
       const data = await res.json();
@@ -129,14 +126,13 @@ export default function LobbyPage() {
 
   // Matchmaking Queue
   const toggleMatchmaking = async (size: number) => {
-    if (!token) return;
+    if (!user) return;
     setError("");
 
     if (inQueue) {
       // Cancel
       await fetch("/api/matchmaking/cancel", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
       });
       setInQueue(false);
       setMatchmakingSize(null);
@@ -146,10 +142,7 @@ export default function LobbyPage() {
       try {
         const res = await fetch("/api/matchmaking/join", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ groupSize: size }),
         });
         const data = await res.json();
@@ -163,256 +156,276 @@ export default function LobbyPage() {
     }
   };
 
+  const copyPlayerCode = async () => {
+    if (!user) return;
+    if (await copyToClipboard(user.playerCode)) {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    }
+  };
+
+  const refreshRooms = () => {
+    sound.chime(true);
+    setRefreshSpin(true);
+    setTimeout(() => setRefreshSpin(false), 800);
+    fetchRooms();
+  };
+
   if (authLoading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
-      </div>
-    );
+    return <DarbarLoading />;
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar />
+    <DarbarShell user={user} onLogout={() => logout()} sound={sound} entrance variant="hall">
+        <RoyalCrest />
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-8">
-        {/* Welcome Banner */}
-        <div className="royal-glass p-6 rounded-3xl border border-amber-500/30 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Crown className="w-5 h-5 text-amber-400" />
-              <h1 className="font-royal text-2xl font-bold text-gold-gradient">
-                Welcome, {user.username}
-              </h1>
-            </div>
-            <p className="text-xs text-slate-300">
-              Player Code:{" "}
-              <span className="font-mono text-amber-300 font-bold bg-amber-500/20 px-2 py-0.5 rounded">
-                {user.playerCode}
-              </span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => router.push("/leaderboard")}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-semibold hover:bg-amber-500/20 transition"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              Leaderboard
-            </button>
-            <button
-              onClick={() => router.push("/teams")}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-xs font-semibold hover:bg-indigo-500/20 transition"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Teams
-            </button>
-          </div>
+        {/* Welcome strip */}
+        <div className="darbar-welcome darbar-rise" style={{ ["--i" as string]: 1 }}>
+          <span className="darbar-welcome-text">
+            Welcome, <strong>{user.username}</strong>
+          </span>
+          <button
+            type="button"
+            className="darbar-seal"
+            onClick={copyPlayerCode}
+            title="Copy your player code"
+            aria-label={`Player code ${user.playerCode}. Copy to clipboard`}
+          >
+            <span className="darbar-seal-label">Player Code</span>
+            <span className="darbar-seal-code">{user.playerCode}</span>
+            {copiedCode ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+          </button>
+          <span className="sr-only" aria-live="polite">
+            {copiedCode ? "Player code copied" : ""}
+          </span>
         </div>
 
-        {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-            {error}
+        {activeRoomCode && (
+          <div className="darbar-return" role="status">
+            <p>
+              Your match in court <strong>{activeRoomCode}</strong> is still being played.
+            </p>
+            <Link href={`/game/${activeRoomCode}`} className="darbar-btn darbar-btn--decree">
+              Return to your seat
+            </Link>
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Quick Actions (Create / Join by Code) */}
-          <div className="space-y-6">
-            {/* Create Room */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <PlusCircle className="w-5 h-5" />
-                Host a Match
-              </h2>
-
-              <form onSubmit={handleCreateRoom} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                    Player Count
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[5, 6, 7].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setMaxPlayers(num)}
-                        className={`py-2 rounded-xl text-xs font-bold transition border ${
-                          maxPlayers === num
-                            ? "bg-amber-500/20 border-amber-400 text-amber-300"
-                            : "bg-slate-900/60 border-slate-700/60 text-slate-400"
-                        }`}
-                      >
-                        {num} Players
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    id="isPrivate"
-                    checked={isPrivate}
-                    onChange={(e) => setIsPrivate(e.target.checked)}
-                    className="rounded border-slate-700 text-amber-500 focus:ring-amber-400"
-                  />
-                  <label htmlFor="isPrivate" className="text-xs text-slate-300 cursor-pointer">
-                    Make room private (code only)
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-indigo-950" />}
-                  Create Royal Room
-                </button>
-              </form>
-            </div>
-
-            {/* Join by Code */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <Hash className="w-5 h-5" />
-                Join Private Room
-              </h2>
-
-              <form onSubmit={handleJoinByCode} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase">
-                    6-Letter Room Code
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={8}
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. RAJA42"
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white font-mono uppercase tracking-widest placeholder-slate-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-sm transition"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={joining || !joinCode.trim()}
-                  className="w-full py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  {joining ? <Loader2 className="w-4 h-4 animate-spin" /> : "Enter Chamber"}
-                </button>
-              </form>
-            </div>
+        {error && (
+          <div className="darbar-alert" role="alert">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
+        )}
 
-          {/* Center/Right: Matchmaking & Public Lobbies */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Random Matchmaking Bar */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-royal text-lg font-bold text-gold-gradient flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-400" />
-                  Quick Matchmaking
-                </h2>
-                {inQueue && (
-                  <span className="flex items-center gap-1.5 text-xs text-amber-300 animate-pulse font-semibold">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Searching for court rivals... ({queueCount})
-                  </span>
-                )}
-              </div>
-
-              <p className="text-xs text-slate-400 mb-4 font-light">
-                Queue with other online players for instant multiplayer action across 5, 6, or 7-player variants.
-              </p>
-
-              <div className="grid grid-cols-3 gap-3">
-                {[5, 6, 7].map((size) => (
-                  <button
-                    key={size}
-                    onClick={() => toggleMatchmaking(size)}
-                    className={`py-3 px-4 rounded-xl text-xs font-bold flex flex-col items-center gap-1 transition border ${
-                      inQueue && matchmakingSize === size
-                        ? "bg-rose-500/20 border-rose-400 text-rose-300 hover:bg-rose-500/30"
-                        : "bg-gradient-to-b from-indigo-950/60 to-slate-900 border-amber-500/30 text-amber-200 hover:border-amber-400"
-                    }`}
-                  >
-                    <span>{size}-Player Match</span>
-                    <span className="text-[10px] text-slate-400">
-                      {inQueue && matchmakingSize === size ? "Cancel Queue" : "Find Match"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Public Rooms List */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2">
-                  <Users className="w-5 h-5" />
-                  Open Royal Courts
-                </h2>
-
-                <button
-                  onClick={fetchRooms}
-                  disabled={loadingRooms}
-                  className="p-2 rounded-lg text-slate-400 hover:text-amber-300 transition"
-                >
-                  <RefreshCw className={`w-4 h-4 ${loadingRooms ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-
-              {loadingRooms ? (
-                <div className="py-12 flex justify-center">
-                  <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-                </div>
-              ) : publicRooms.length === 0 ? (
-                <div className="text-center py-12 border border-dashed border-slate-700/60 rounded-2xl">
-                  <Crown className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                  <p className="text-xs text-slate-400">No public courts currently open.</p>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Host your own match or queue in matchmaking above!
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {publicRooms.map((room) => (
-                    <div
-                      key={room.roomCode}
-                      className="p-4 rounded-2xl bg-slate-900/40 border border-slate-800 hover:border-amber-500/40 transition flex items-center justify-between"
+        <div className="darbar-grid">
+          {/* Top-left: Host a Match */}
+          <RoyalCard
+            index={2}
+            className="darbar-slot-host"
+            emblem="/images/darbar/emblem-palace.png"
+            title="Host a Match"
+            subtitle="Establish your own royal court."
+            headingId="host-heading"
+            onHover={() => sound.chime()}
+          >
+            <form onSubmit={handleCreateRoom} className="darbar-form">
+              <div>
+                <span id="player-count-label" className="darbar-label">
+                  Player Count
+                </span>
+                <div className="darbar-seals" role="radiogroup" aria-labelledby="player-count-label">
+                  {[5, 6, 7].map((num) => (
+                    <RoyalButton
+                      key={num}
+                      variant="seal"
+                      role="radio"
+                      aria-checked={maxPlayers === num}
+                      className={maxPlayers === num ? "is-active" : ""}
+                      onClick={() => {
+                        sound.chime();
+                        setMaxPlayers(num);
+                      }}
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-royal font-bold text-amber-200 text-sm">
-                            Court of {room.hostUsername}
-                          </span>
-                          <span className="font-mono text-xs px-2 py-0.5 rounded bg-amber-500/10 text-amber-400">
-                            {room.roomCode}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-400 mt-1">
-                          Players: {room.currentPlayers} / {room.maxPlayers}
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => router.push(`/game/${room.roomCode}`)}
-                        className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold border border-amber-500/30 transition"
-                      >
-                        Enter Room
-                      </button>
-                    </div>
+                      {num} Players
+                    </RoyalButton>
                   ))}
                 </div>
-              )}
+              </div>
+
+              <label htmlFor="isPrivate" className="darbar-check">
+                <input
+                  type="checkbox"
+                  id="isPrivate"
+                  checked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
+                  className="sr-only"
+                />
+                <span className="darbar-check-box" aria-hidden="true" />
+                <span>Make room private (code only)</span>
+              </label>
+
+              <RoyalButton type="submit" variant="decree" disabled={creating} onClick={() => sound.chime(true)}>
+                {creating ? <MandalaRing className="darbar-btn-spinner" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                Create Royal Room
+              </RoyalButton>
+            </form>
+          </RoyalCard>
+
+          {/* Top-right: Join Private Room */}
+          <RoyalCard
+            index={3}
+            className="darbar-slot-join"
+            emblem="/images/darbar/emblem-gate.png"
+            title="Join Private Room"
+            subtitle="Enter an existing kingdom."
+            headingId="join-heading"
+            onHover={() => sound.chime()}
+          >
+            <form onSubmit={handleJoinByCode} className="darbar-form">
+              <div>
+                <label htmlFor="room-code" className="darbar-label">
+                  6-Letter Room Code
+                </label>
+                <input
+                  id="room-code"
+                  type="text"
+                  required
+                  maxLength={8}
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. RAJA42"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="darbar-input"
+                />
+              </div>
+
+              <RoyalButton
+                type="submit"
+                variant="decree"
+                disabled={joining || !joinCode.trim()}
+                onClick={() => sound.chime(true)}
+              >
+                {joining ? <MandalaRing className="darbar-btn-spinner" /> : null}
+                Enter Chamber
+              </RoyalButton>
+            </form>
+          </RoyalCard>
+
+          {/* Bottom-left: Quick Matchmaking */}
+          <RoyalCard
+            index={4}
+            className="darbar-slot-match"
+            emblem="/images/darbar/emblem-swords.png"
+            title="Quick Matchmaking"
+            subtitle="Compete with players across the kingdom in 5, 6, or 7-player variants."
+            headingId="match-heading"
+            onHover={() => sound.chime()}
+          >
+            {inQueue && (
+              <div className="darbar-queue" role="status">
+                <MandalaRing className="darbar-queue-ring" />
+                <span className="darbar-shimmer-text">Searching for court rivals… ({queueCount})</span>
+              </div>
+            )}
+            <div className="darbar-tiles">
+              {[5, 6, 7].map((size) => {
+                const queued = inQueue && matchmakingSize === size;
+                return (
+                  <RoyalButton
+                    key={size}
+                    variant="tile"
+                    aria-pressed={queued}
+                    className={queued ? "is-queued" : ""}
+                    onClick={() => {
+                      sound.chime(true);
+                      toggleMatchmaking(size);
+                    }}
+                  >
+                    {queued && <MandalaRing className="darbar-tile-ring" />}
+                    <span className="darbar-tile-title">{size}-Player Match</span>
+                    <span className="darbar-tile-sub">{queued ? "Cancel Queue" : "Find Match"}</span>
+                  </RoyalButton>
+                );
+              })}
             </div>
-          </div>
+          </RoyalCard>
+
+          {/* Play with AI Bots: solo or mixed with friends */}
+          <PlayWithAiCard index={6} onChime={sound.chime} />
+
+          {/* Bottom-right: Open Royal Courts */}
+          <RoyalCard
+            index={5}
+            className="darbar-slot-courts"
+            emblem="/images/darbar/emblem-crown.png"
+            title="Open Royal Courts"
+            subtitle="Join a public court awaiting nobles."
+            headingId="courts-heading"
+            onHover={() => sound.chime()}
+            action={
+              <RoyalButton
+                variant="medallion"
+                onClick={refreshRooms}
+                disabled={loadingRooms}
+                aria-label="Refresh open courts"
+                className="darbar-refresh"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingRooms || refreshSpin ? "darbar-spin" : ""}`} aria-hidden="true" />
+              </RoyalButton>
+            }
+          >
+            {loadingRooms ? (
+              <div className="darbar-courts-empty">
+                <MandalaRing className="darbar-queue-ring" />
+                <span className="darbar-shimmer-text">Summoning the courts…</span>
+              </div>
+            ) : publicRooms.length === 0 ? (
+              <div className="darbar-courts-empty">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/images/darbar/emblem-crown.png" alt="" className="darbar-empty-crown" width={72} height={56} />
+                <p>No public courts currently open.</p>
+                <p className="darbar-muted">Host your own match or queue in matchmaking above!</p>
+              </div>
+            ) : (
+              <ul className="darbar-courts" aria-label="Open courts">
+                {publicRooms.map((room) => (
+                  <li key={room.roomCode} className="darbar-court-row">
+                    <div className="darbar-court-info">
+                      <div className="darbar-court-name">
+                        {room.isPrivate && <Lock className="w-3.5 h-3.5" aria-label="Private" />}
+                        <span>Court of {room.hostUsername}</span>
+                        <span className="darbar-court-code">{room.roomCode}</span>
+                      </div>
+                      <div className="darbar-court-slots" aria-label={`${room.currentPlayers} of ${room.maxPlayers} seats filled`}>
+                        <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="darbar-pips" aria-hidden="true">
+                          {Array.from({ length: room.maxPlayers }, (_, i) => (
+                            <span key={i} className={i < room.currentPlayers ? "is-filled" : ""} />
+                          ))}
+                        </span>
+                        <span>
+                          {room.currentPlayers}/{room.maxPlayers}
+                        </span>
+                      </div>
+                    </div>
+                    <RoyalButton
+                      variant="decree"
+                      className="darbar-btn--small"
+                      onClick={() => {
+                        sound.chime(true);
+                        router.push(`/game/${room.roomCode}`);
+                      }}
+                    >
+                      Join Court
+                    </RoyalButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </RoyalCard>
         </div>
-      </main>
-    </div>
+    </DarbarShell>
   );
 }

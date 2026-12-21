@@ -1,0 +1,82 @@
+/* ---------- Crown and arrest moments ---------- */
+.moment {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  overflow: hidden;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  background: radial-gradient(circle at 50% 42%, rgba(74, 12, 17, 0.72), rgba(18, 4, 4, 0.94) 70%);
+  animation: moment-in 0.3s ease-out;
+}
+@keyframes moment-in { from { opacity: 0; } }
+.moment-rays {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: 190vmax;
+  aspect-ratio: 1;
+  margin: -95vmax 0 0 -95vmax;
+  background: repeating-conic-gradient(rgba(246, 215, 123, 0.13) 0deg 5deg, transparent 9deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, #000 4%, transparent 34%);
+  mask-image: radial-gradient(circle, #000 4%, transparent 34%);
+  animation: moment-turn 60s linear infinite;
+}
+.moment--arrest .moment-rays { opacity: 0.35; }
+@keyframes moment-turn { to { transform: rotate(1turn); } }
+.moment-portrait {
+  position: relative;
+  width: min(250px, 38vh, 62vw);
+  filter: drop-shadow(0 24px 34px rgba(0, 0, 0, 0.7));
+  animation: moment-rise 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.moment-portrait img { display: block; width: 100%; height: auto; }
+@keyframes moment-rise { from { opacity: 0; transform: translateY(26px) scale(0.86); } }
+.moment-crown {
+  position: absolute;
+  top: -24%;
+  left: 50%;
+  width: 52%;
+  height: auto;
+  margin-left: -26%;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.6));
+  animation: moment-crown 0.75s cubic-bezier(0.3, 1.35, 0.5, 1) 0.35s both;
+}
+@keyframes moment-crown { from { opacity: 0; transform: translateY(-46vh); } }
+.moment-bars {
+  position: absolute;
+  inset: 7% 9%;
+  border-radius: 50%;
+  background: repeating-linear-gradient(90deg, transparent 0 15%, #1c0e04 15%, #f6d77b 16.5%, #8f5e17 18.5%, #2a1403 20%);
+  animation: moment-bars 0.42s cubic-bezier(0.5, 0, 0.8, 1) 0.5s both;
+}
+@keyframes moment-bars { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.moment h2 {
+  position: relative;
+  margin: 14px 0 0;
+  font: 800 clamp(30px, 5.5vw, 54px)/1.1 var(--font-cinzel), Georgia, serif;
+  background: linear-gradient(180deg, #fff4c8, #f3d27e 45%, #c98f2e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: moment-rise 0.5s ease-out 0.7s both;
+}
+.moment p {
+  position: relative;
+  margin: 0;
+  max-width: 30em;
+  font: 600 clamp(16px, 2vw, 19px)/1.5 var(--font-lora), Georgia, serif;
+  color: #f7eedb;
+  animation: moment-rise 0.5s ease-out 0.85s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .moment,
+  .moment * { animation: none !important; }
+}

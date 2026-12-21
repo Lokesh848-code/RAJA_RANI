@@ -1,248 +1,215 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { GameEngine, ActiveRoomState, ActivePlayerState } from "../src/game/GameEngine";
-import { ROLES_BY_PLAYER_COUNT, DEFAULT_ROLE_CONFIGS } from "@raja-rani/shared";
+import { ROLES_BY_PLAYER_COUNT, DEFAULT_ROLE_CONFIGS, GameRole } from "@raja-rani/shared";
 
-describe("GameEngine - Unit Tests", () => {
-  it("should distribute exactly the correct roles for 5, 6, and 7 players", () => {
+// Builds a room with one player per role; user ids are `u_<ROLE>`
+function makeRoom(roles: readonly GameRole[]): ActiveRoomState {
+  const players = new Map<string, ActivePlayerState>();
+  roles.forEach((r, idx) => {
+    players.set(`u_${r}`, {
+      userId: `u_${r}`,
+      playerCode: `P${idx}`,
+      username: `User_${r}`,
+      avatar: "avatar_1",
+      isHost: idx === 0,
+      isReady: true,
+      score: 0,
+      isConnected: true,
+    });
+  });
+  return {
+    roomCode: "TEST01",
+    isPrivate: false,
+    maxPlayers: roles.length,
+    hostId: `u_${roles[0]}`,
+    state: "SHUFFLING",
+    currentRound: 1,
+    totalRounds: 5,
+    targetScore: 999999,
+    players,
+  };
+}
+
+// Deals the given roles in order (no shuffle) and sets up the reveal phase
+function dealFixed(room: ActiveRoomState, roles: readonly GameRole[]) {
+  const original = GameEngine.distributeChits;
+  GameEngine.distributeChits = () => [...roles];
+  try {
+    GameEngine.startRound(room);
+  } finally {
+    GameEngine.distributeChits = original;
+  }
+}
+
+const role = (room: ActiveRoomState, id: string) => room.players.get(id)!.assignedRole;
+
+describe("Roster", () => {
+  it("uses the 7-character hierarchy and points", () => {
+    const pts = Object.fromEntries(Object.values(DEFAULT_ROLE_CONFIGS).map((c) => [c.id, c.points]));
+    expect(pts).toEqual({
+      RAJA: 1000,
+      RANI: 900,
+      PRINCE: 850,
+      MANTRI: 800,
+      SENAPATHI: 700,
+      SIPAHI: 500,
+      CHOR: 0,
+    });
+  });
+
+  it("drops the Prince, then the Senapathi, in smaller courts", () => {
+    expect([...ROLES_BY_PLAYER_COUNT[5]].sort()).toEqual(["CHOR", "MANTRI", "RAJA", "RANI", "SIPAHI"]);
+    expect([...ROLES_BY_PLAYER_COUNT[6]].sort()).toEqual(["CHOR", "MANTRI", "RAJA", "RANI", "SENAPATHI", "SIPAHI"]);
+    expect(ROLES_BY_PLAYER_COUNT[7]).toHaveLength(7);
     [5, 6, 7].forEach((count) => {
-      const roles = GameEngine.distributeChits(count);
-      expect(roles).toHaveLength(count);
-      expect(roles).toContain("RAJA");
-      expect(roles).toContain("POLICE");
-      expect(roles).toContain("THIRUDAN");
-      expect(roles.sort()).toEqual([...ROLES_BY_PLAYER_COUNT[count]].sort());
+      expect(GameEngine.distributeChits(count).sort()).toEqual([...ROLES_BY_PLAYER_COUNT[count]].sort());
     });
   });
+});
 
-  it("should ensure role secrecy in public room view", () => {
-    const playersMap = new Map<string, ActivePlayerState>();
-    const playerIds = ["u1", "u2", "u3", "u4", "u5"];
-    playerIds.forEach((id, idx) => {
-      playersMap.set(id, {
-        userId: id,
-        playerCode: `CODE_${idx}`,
-        username: `Player_${idx}`,
-        avatar: "avatar_1",
-        isHost: idx === 0,
-        isReady: true,
-        score: 0,
-        assignedRole: ROLES_BY_PLAYER_COUNT[5][idx],
-        isConnected: true,
-      });
-    });
-
-    const room: ActiveRoomState = {
-      roomCode: "TEST55",
-      isPrivate: false,
-      maxPlayers: 5,
-      hostId: "u1",
-      state: "CHIT_PICKING",
-      currentRound: 1,
-      totalRounds: 5,
-      targetScore: 3000,
-      players: playersMap,
-    };
-
-    const publicView = GameEngine.getPublicRoomView(room);
-    // Secret roles must NEVER be exposed during active playing phase!
-    publicView.players.forEach((p) => {
-      expect(p.revealedRole).toBeUndefined();
-    });
-
-    // But private chit for player 0 must be accessible
-    const chit0 = GameEngine.getPrivateChit(playersMap.get("u1")!);
-    expect(chit0?.role).toBe(ROLES_BY_PLAYER_COUNT[5][0]);
+describe("Raja's reveal", () => {
+  it("keeps every chit secret right after the deal", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[5];
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    const view = GameEngine.getPublicRoomView(room);
+    view.players.forEach((p) => expect(p.revealedRole).toBeUndefined());
+    expect(view.kingPlayerId).toBeUndefined();
+    expect(view.mantriPlayerId).toBeUndefined();
+    expect(view.chorPlayerId).toBeUndefined();
   });
 
-  it("should calculate correct points when Police guesses Thief correctly", () => {
-    const playersMap = new Map<string, ActivePlayerState>();
-    const roles = ["RAJA", "RANI", "MANTHIRI", "POLICE", "THIRUDAN"] as const;
-
-    roles.forEach((r, idx) => {
-      playersMap.set(`u_${r}`, {
-        userId: `u_${r}`,
-        playerCode: `P${idx}`,
-        username: `User_${r}`,
-        avatar: "avatar_1",
-        isHost: idx === 0,
-        isReady: true,
-        score: 0,
-        assignedRole: r,
-        isConnected: true,
-      });
-    });
-
-    const room: ActiveRoomState = {
-      roomCode: "WINPOL",
-      isPrivate: false,
-      maxPlayers: 5,
-      hostId: "u_RAJA",
-      state: "POLICE_GUESSING",
-      currentRound: 1,
-      totalRounds: 5,
-      targetScore: 3000,
-      players: playersMap,
-      policePlayerId: "u_POLICE",
-      kingPlayerId: "u_RAJA",
-    };
-
-    // Police correctly guesses Thief
-    const result = GameEngine.resolveGuess(room, "u_THIRUDAN");
-    expect(result.isCorrect).toBe(true);
-
-    // Police keeps points (500), Thief gets 0
-    expect(room.players.get("u_POLICE")?.score).toBe(DEFAULT_ROLE_CONFIGS["POLICE"].points);
-    expect(room.players.get("u_THIRUDAN")?.score).toBe(0);
-    // King gets 1000
-    expect(room.players.get("u_RAJA")?.score).toBe(1000);
-  });
-
-  it("should give Thief the Police points when Police guesses wrongly", () => {
-    const playersMap = new Map<string, ActivePlayerState>();
-    const roles = ["RAJA", "RANI", "MANTHIRI", "POLICE", "THIRUDAN"] as const;
-
-    roles.forEach((r, idx) => {
-      playersMap.set(`u_${r}`, {
-        userId: `u_${r}`,
-        playerCode: `P${idx}`,
-        username: `User_${r}`,
-        avatar: "avatar_1",
-        isHost: idx === 0,
-        isReady: true,
-        score: 0,
-        assignedRole: r,
-        isConnected: true,
-      });
-    });
-
-    const room: ActiveRoomState = {
-      roomCode: "WINTHF",
-      isPrivate: false,
-      maxPlayers: 5,
-      hostId: "u_RAJA",
-      state: "POLICE_GUESSING",
-      currentRound: 1,
-      totalRounds: 5,
-      targetScore: 3000,
-      players: playersMap,
-      policePlayerId: "u_POLICE",
-      kingPlayerId: "u_RAJA",
-    };
-
-    // Police wrongly suspects Rani
-    const result = GameEngine.resolveGuess(room, "u_RANI");
-    expect(result.isCorrect).toBe(false);
-
-    // Police gets 0, Thief gets Police's points!
-    expect(room.players.get("u_POLICE")?.score).toBe(0);
-    expect(room.players.get("u_THIRUDAN")?.score).toBe(DEFAULT_ROLE_CONFIGS["POLICE"].points);
-  });
-
-  it("should SWAP cards between Raja and chosen person when Raja guess is wrong", () => {
-    const playersMap = new Map<string, ActivePlayerState>();
-    const roles = ["RAJA", "RANI", "MANTHIRI", "POLICE", "THIRUDAN"] as const;
-
-    roles.forEach((r, idx) => {
-      playersMap.set(`u_${r}`, {
-        userId: `u_${r}`,
-        playerCode: `P${idx}`,
-        username: `User_${r}`,
-        avatar: "avatar_1",
-        isHost: idx === 0,
-        isReady: true,
-        score: 0,
-        assignedRole: r,
-        isConnected: true,
-      });
-    });
-
-    const room: ActiveRoomState = {
-      roomCode: "SWAPTST",
-      isPrivate: false,
-      maxPlayers: 5,
-      hostId: "u_RAJA",
-      state: "GUESSING_PHASE",
-      currentRound: 1,
-      totalRounds: 5,
-      targetScore: 3000,
-      players: playersMap,
-      chainStep: 0,
-      currentGuesserId: "u_RAJA",
-      currentGuesserRole: "RAJA",
-      currentTargetRole: "RANI",
-      confirmedRoleUsers: new Set(),
-    };
-
-    // Raja wrongly guesses u_THIRUDAN as Rani!
-    const guessResult = GameEngine.makeChainGuess(room, "u_RAJA", "u_THIRUDAN");
-
-    expect(guessResult.isCorrect).toBe(false);
-    expect(guessResult.swapped).toBe(true);
-    expect(guessResult.announcement).toContain("Cards swapped");
-    expect(guessResult.swapData?.newRole).toBe("RAJA");
-
-    // u_THIRUDAN is now RAJA!
-    expect(room.players.get("u_THIRUDAN")?.assignedRole).toBe("RAJA");
-    expect(room.players.get("u_THIRUDAN")?.revealedRole).toBe("RAJA");
-    // Former Raja now has THIRUDAN card!
-    expect(room.players.get("u_RAJA")?.assignedRole).toBe("THIRUDAN");
-
-    // The new guesser is now u_THIRUDAN (the new Raja)!
-    expect(room.currentGuesserId).toBe("u_THIRUDAN");
+  it("only the Raja reveals, then he must find the Rani", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[7];
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    expect(room.currentGuesserId).toBe("u_RAJA");
+    expect(() => GameEngine.revealRoyal(room, "u_RANI")).toThrow();
+    GameEngine.revealRoyal(room, "u_RAJA");
+    expect(room.state).toBe("GUESSING_PHASE");
+    expect(room.currentGuesserId).toBe("u_RAJA");
     expect(room.currentTargetRole).toBe("RANI");
+    const view = GameEngine.getPublicRoomView(room);
+    expect(view.players.find((p) => p.userId === "u_RAJA")!.revealedRole).toBe("RAJA");
+    expect(view.players.filter((p) => p.revealedRole)).toHaveLength(1);
+  });
+});
+
+describe("The chain hunt", () => {
+  it("a right guess locks the seeker in and passes the hunt to the found player", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[7];
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    GameEngine.revealRoyal(room, "u_RAJA");
+
+    const r = GameEngine.makeGuess(room, "u_RAJA", "u_RANI");
+    expect(r.outcome).toBe("FOUND");
+    expect(room.currentGuesserId).toBe("u_RANI");
+    expect(room.currentTargetRole).toBe("PRINCE");
+    expect(room.confirmedRoleUsers!.has("u_RAJA")).toBe(true);
+    expect(room.confirmedRoleUsers!.has("u_RANI")).toBe(true);
+    expect(() => GameEngine.makeGuess(room, "u_RANI", "u_RAJA")).toThrow(/confirmed/);
+    expect(() => GameEngine.makeGuess(room, "u_RAJA", "u_PRINCE")).toThrow(/turn/);
   });
 
-  it("should grant points to Raja and advance turn to Rani when guess is correct", () => {
-    const playersMap = new Map<string, ActivePlayerState>();
-    const roles = ["RAJA", "RANI", "MANTHIRI", "POLICE", "THIRUDAN"] as const;
+  it("a wrong guess swaps the two chits and the named player hunts on", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[5];
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    GameEngine.revealRoyal(room, "u_RAJA");
 
-    roles.forEach((r, idx) => {
-      playersMap.set(`u_${r}`, {
-        userId: `u_${r}`,
-        playerCode: `P${idx}`,
-        username: `User_${r}`,
-        avatar: "avatar_1",
-        isHost: idx === 0,
-        isReady: true,
-        score: 0,
-        assignedRole: r,
-        isConnected: true,
-      });
-    });
+    const r = GameEngine.makeGuess(room, "u_RAJA", "u_SIPAHI");
+    expect(r.outcome).toBe("SWAPPED");
+    expect(role(room, "u_SIPAHI")).toBe("RAJA"); // the named player now holds the Raja chit
+    expect(role(room, "u_RAJA")).toBe("SIPAHI"); // the old Raja took the Sipahi chit
+    expect(room.currentGuesserId).toBe("u_SIPAHI");
+    expect(room.currentTargetRole).toBe("RANI"); // still hunting the Rani
+    expect(room.kingPlayerId).toBe("u_SIPAHI");
 
-    const room: ActiveRoomState = {
-      roomCode: "CORRECT",
-      isPrivate: false,
-      maxPlayers: 5,
-      hostId: "u_RAJA",
-      state: "GUESSING_PHASE",
-      currentRound: 1,
-      totalRounds: 5,
-      targetScore: 3000,
-      players: playersMap,
-      chainStep: 0,
-      currentGuesserId: "u_RAJA",
-      currentGuesserRole: "RAJA",
-      currentTargetRole: "RANI",
-      confirmedRoleUsers: new Set(),
-    };
+    const view = GameEngine.getPublicRoomView(room);
+    const seen = (id: string) => view.players.find((p) => p.userId === id)!.revealedRole;
+    expect(seen("u_SIPAHI")).toBe("RAJA");
+    expect(seen("u_RAJA")).toBeUndefined(); // back in hiding with an unknown chit
+    expect(view.confirmedRoleUsers).toEqual(["u_SIPAHI"]);
+    expect(view.clearedUserIds).toEqual(["u_RAJA"]); // known not to hold the Rani
+  });
 
-    // Raja correctly guesses u_RANI
-    const guessResult = GameEngine.makeChainGuess(room, "u_RAJA", "u_RANI");
+  it("the hunted chit never moves while it is being hunted", () => {
+    for (let trial = 0; trial < 200; trial++) {
+      const roles = ROLES_BY_PLAYER_COUNT[5 + (trial % 3)];
+      const room = makeRoom(roles);
+      room.currentRound = 1;
+      GameEngine.startRound(room);
+      GameEngine.revealRoyal(room, room.currentGuesserId!);
+      let guard = 0;
+      while (room.state === "GUESSING_PHASE" && guard++ < 500) {
+        const target = room.currentTargetRole!;
+        const holder = GameEngine.findByRole(room, target)!.userId;
+        const options = GameEngine.getEligibleSuspects(room, room.currentGuesserId!);
+        const pick = options[Math.floor(Math.random() * options.length)];
+        GameEngine.makeGuess(room, room.currentGuesserId!, pick.userId);
+        if (room.state === "GUESSING_PHASE" && room.currentTargetRole === target) {
+          expect(GameEngine.findByRole(room, target)!.userId).toBe(holder);
+        }
+      }
+      expect(room.state).not.toBe("GUESSING_PHASE");
+    }
+  });
 
-    expect(guessResult.isCorrect).toBe(true);
-    expect(guessResult.swapped).toBe(false);
-    // Raja earns 1,000 points!
-    expect(room.players.get("u_RAJA")?.score).toBe(1000);
-    // Raja is confirmed!
-    expect(room.players.get("u_RANI")?.revealedRole).toBe("RANI");
-    expect(room.confirmedRoleUsers?.has("u_RAJA")).toBe(true);
-    // Rani is active guesser, not locked in confirmedRoleUsers yet
-    expect(room.confirmedRoleUsers?.has("u_RANI")).toBe(false);
+  it("finds the last rank at once when only one hidden chit is left", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[5]; // RAJA RANI MANTRI SIPAHI CHOR
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    GameEngine.revealRoyal(room, "u_RAJA");
+    GameEngine.makeGuess(room, "u_RAJA", "u_RANI");
+    GameEngine.makeGuess(room, "u_RANI", "u_MANTRI");
+    // The Mantri hunts the Sipahi among two hidden players
+    expect(room.currentTargetRole).toBe("SIPAHI");
+    const r = GameEngine.makeGuess(room, "u_MANTRI", "u_SIPAHI");
+    // Only the Chor is left, so the Sipahi catches him straight away
+    expect(r.outcome).toBe("ROUND_OVER");
+    expect(r.roundResult!.chorId).toBe("u_CHOR");
+    expect(r.roundResult!.mantriId).toBe("u_SIPAHI");
+  });
 
-    // Turn advances to Rani guessing Manthiri!
-    expect(room.currentGuesserId).toBe("u_RANI");
-    expect(room.currentGuesserRole).toBe("RANI");
-    expect(room.currentTargetRole).toBe("MANTHIRI");
+  it("scores every player the chit they hold when the Chor is caught", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[6];
+    const room = makeRoom(roles);
+    dealFixed(room, roles);
+    GameEngine.revealRoyal(room, "u_RAJA");
+    GameEngine.makeGuess(room, "u_RAJA", "u_MANTRI"); // wrong: Mantri takes the Raja chit
+    expect(room.currentGuesserId).toBe("u_MANTRI");
+    GameEngine.makeGuess(room, "u_MANTRI", "u_RANI"); // right: the new Raja found the Rani
+    GameEngine.makeGuess(room, "u_RANI", "u_RAJA"); // right: the old Raja now holds the Mantri chit
+    expect(room.currentTargetRole).toBe("SENAPATHI");
+    expect(GameEngine.makeGuess(room, "u_RAJA", "u_SENAPATHI").outcome).toBe("FOUND");
+    // The Senapathi finds the Sipahi; only the Chor is left, so he is caught at once
+    const r = GameEngine.makeGuess(room, "u_SENAPATHI", "u_SIPAHI");
+    expect(r.outcome).toBe("ROUND_OVER");
+    const s = r.roundResult!.scores;
+    expect(s.u_MANTRI).toBe(1000); // lucky swap: now the Raja
+    expect(s.u_RANI).toBe(900);
+    expect(s.u_RAJA).toBe(800); // ended the round holding the Mantri chit
+    expect(s.u_SENAPATHI).toBe(700);
+    expect(s.u_SIPAHI).toBe(500);
+    expect(s.u_CHOR).toBe(0);
+    expect(room.state).toBe("ROUND_RESULTS");
+    const view = GameEngine.getPublicRoomView(room);
+    expect(view.players.every((p) => p.revealedRole)).toBe(true);
+    expect(view.chorPlayerId).toBe("u_CHOR");
+  });
+
+  it("ends the match once the target score is reached", () => {
+    const roles = ROLES_BY_PLAYER_COUNT[5];
+    const room = makeRoom(roles);
+    room.targetScore = 1000;
+    dealFixed(room, roles);
+    GameEngine.revealRoyal(room, "u_RAJA");
+    GameEngine.makeGuess(room, "u_RAJA", "u_RANI");
+    GameEngine.makeGuess(room, "u_RANI", "u_MANTRI");
+    const r = GameEngine.makeGuess(room, "u_MANTRI", "u_SIPAHI");
+    expect(r.isMatchFinished).toBe(true);
+    expect(room.state).toBe("MATCH_FINISHED");
+    expect(room.winnerPlayerId).toBe("u_RAJA");
   });
 });

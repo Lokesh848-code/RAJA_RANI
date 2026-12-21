@@ -21,8 +21,6 @@ Ensure `DATABASE_URL` is set to:
 ```env
 DATABASE_URL="file:./prisma/dev.db"
 PORT=4000
-JWT_SECRET=super_secret_jwt_raja_rani_royal_key_2026
-SESSION_SECRET=royal_raja_rani_session_secret_key_8719
 CLIENT_URL=http://localhost:3000
 ```
 

@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Crown, Trophy, Users, Swords, LogOut, User, Shield } from "lucide-react";
+import { Crown, Trophy, Users, Swords, LogOut, User, Shield, BookOpen } from "lucide-react";
 
 export function Navbar() {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
+  // From a match, the Codex offers a way straight back to it
+  const codexHref = pathname?.startsWith("/game/") ? `/rules?from=${encodeURIComponent(pathname)}` : "/rules";
 
   return (
     <header className="sticky top-0 z-50 backdrop-blur-md bg-[#0b0c2a]/80 border-b border-amber-500/20 px-4 lg:px-8 py-3.5">
@@ -51,6 +55,15 @@ export function Navbar() {
             </Link>
 
             <Link
+              href={codexHref}
+              title="The Royal Codex – rules of the game"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-slate-200 hover:text-amber-300 hover:bg-white/5 transition"
+            >
+              <BookOpen className="w-4 h-4 text-amber-300" />
+              <span className="hidden md:inline">Codex</span>
+            </Link>
+
+            <Link
               href="/profile"
               className="flex items-center gap-2 pl-2 pr-3 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 transition ml-2"
             >
@@ -76,7 +89,7 @@ export function Navbar() {
         ) : (
           <div className="flex items-center gap-3">
             <Link
-              href="/rules"
+              href={codexHref}
               className="text-sm text-slate-300 hover:text-amber-300 hidden sm:block px-3 py-1.5 transition"
             >
               How to Play

@@ -7,15 +7,25 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "concurrently -n \"server,web\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:web\"",
+    "start": "npm run dev",
     "dev:server": "npm run dev --workspace=@raja-rani/server",
     "dev:web": "npm run dev --workspace=@raja-rani/web",
     "build": "npm run build --workspaces",
     "test": "npm run test --workspaces",
     "prisma:generate": "npm run prisma:generate --workspace=@raja-rani/server",
     "prisma:migrate": "npm run prisma:migrate --workspace=@raja-rani/server",
-    "prisma:seed": "npm run prisma:seed --workspace=@raja-rani/server"
+    "prisma:seed": "npm run prisma:seed --workspace=@raja-rani/server",
+    "build:shared": "npm run build --workspace=@raja-rani/shared",
+    "build:web": "npm run build:shared && npm run build --workspace=@raja-rani/web",
+    "build:server": "npm run build:shared && prisma generate --schema=prisma/schema.prisma && npm run build --workspace=@raja-rani/server",
+    "start:server": "prisma migrate deploy --schema=prisma/schema.prisma && npm run start --workspace=@raja-rani/server"
   },
   "devDependencies": {
+    "concurrently": "^10.0.6",
     "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -1,171 +1,127 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { Navbar } from "@/components/Navbar";
-import { KeyRound, ArrowRight, AlertCircle, CheckCircle2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CourtGatePage, GateField, GateLinks, GatePanel } from "@/components/landing/CourtGate";
+import { RoyalEnterButton } from "@/components/landing/RoyalEnterButton";
 
+/** Ask for a reset link, or (arriving from that link with ?token=) choose a new password. */
 export default function ForgotPasswordPage() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
-  const [devToken, setDevToken] = useState("");
+  const [token, setToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [step, setStep] = useState<"request" | "reset">("request");
-  const [msg, setMsg] = useState("");
+  const [step, setStep] = useState<"request" | "sent" | "reset" | "done">("request");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  // Take the token out of the address bar so it is not left in the history
+  useEffect(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("token");
+    if (!fromLink) return;
+    setToken(fromLink);
+    setStep("reset");
+    window.history.replaceState(null, "", "/forgot-password");
+  }, []);
+
+  const post = async (url: string, body: object) => {
+    setError("");
+    setBusy(true);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Something went wrong. Please try again.");
+      return data;
+    } catch (err: any) {
+      setError(err.message);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error);
-
-      setMsg(data.message);
-      if (data.devToken) {
-        setDevToken(data.devToken);
-      }
+    const data = await post("/api/auth/forgot-password", { email });
+    if (!data) return;
+    if (data.devToken) {
+      // Only on a developer's own machine, where no email is sent
+      setToken(data.devToken);
       setStep("reset");
-    } catch (err: any) {
-      setError(err.message || "Failed to initiate password reset");
-    } finally {
-      setLoading(false);
+    } else {
+      setStep("sent");
     }
   };
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: devToken, newPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error);
-
-      setMsg(data.message);
-      setTimeout(() => {
-        window.location.href = "/login";
-      }, 2000);
-    } catch (err: any) {
-      setError(err.message || "Failed to reset password");
-    } finally {
-      setLoading(false);
-    }
+    if (!(await post("/api/auth/reset-password", { token, newPassword }))) return;
+    setStep("done");
+    window.setTimeout(() => router.push("/login"), 2200);
   };
 
+  const subtitle = {
+    request: "Enter your email and we will send you a way back in",
+    sent: "Look for a letter from the court",
+    reset: "Choose a new password for your title",
+    done: "Your title is restored",
+  }[step];
+  const notice = {
+    request: "",
+    sent: `If ${email} belongs to a member of the court, a reset link is on its way. It works for one hour.`,
+    reset: "",
+    done: "Your password is changed. Taking you to sign in…",
+  }[step];
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar />
-
-      <div className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md royal-glass p-8 rounded-3xl border border-amber-500/30 shadow-2xl">
-          <div className="text-center mb-6">
-            <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-              <KeyRound className="w-6 h-6" />
-            </div>
-            <h1 className="font-royal text-2xl font-bold text-gold-gradient">Recover Access</h1>
-            <p className="text-xs text-slate-400 mt-1">Restore your title to the realm</p>
-          </div>
-
-          {error && (
-            <div className="mb-5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {msg && (
-            <div className="mb-5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{msg}</span>
-            </div>
-          )}
-
-          {step === "request" ? (
-            <form onSubmit={handleRequest} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Registered Email Address
-                </label>
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="lord@rajaranionline.com"
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-400"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-bold text-xs shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2"
-              >
-                Send Reset Token
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleReset} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Reset Token</label>
-                <input
-                  type="text"
-                  required
-                  autoComplete="one-time-code"
-                  value={devToken}
-                  onChange={(e) => setDevToken(e.target.value)}
-                  placeholder="Token"
-                  className="w-full px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-700 text-white font-mono text-xs focus:outline-none focus:border-amber-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">New Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-700 text-white text-xs focus:outline-none focus:border-amber-400"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-bold text-xs transition"
-              >
-                Confirm New Password
-              </button>
-            </form>
-          )}
-
-          <div className="mt-6 text-center text-xs text-slate-400">
-            Remembered your credentials?{" "}
-            <Link href="/login" className="text-amber-400 hover:underline">
-              Sign In
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+    <CourtGatePage>
+      <GatePanel title="Recover Access" subtitle={subtitle} error={error} notice={notice} close="/login">
+        {step === "request" && (
+          <form onSubmit={handleRequest} className="rr-gate-form">
+            <GateField
+              id="recover-email"
+              label="Email Address"
+              type="email"
+              required
+              autoFocus
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="raja@rajaranionline.com"
+            />
+            <RoyalEnterButton type="submit" block label={busy ? "Sending..." : "Send Reset Link"} disabled={busy} />
+          </form>
+        )}
+        {step === "reset" && (
+          <form onSubmit={handleReset} className="rr-gate-form">
+            <GateField
+              id="recover-password"
+              label="New Password"
+              type="password"
+              required
+              autoFocus
+              minLength={6}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="At least 6 characters"
+              hint="You will be signed out everywhere else."
+            />
+            <RoyalEnterButton type="submit" block label={busy ? "Saving..." : "Save Password"} disabled={busy} />
+          </form>
+        )}
+        <p className="rr-gate-note">Remembered it?</p>
+        <GateLinks
+          links={[
+            { href: "/login", label: "Sign In" },
+            { href: "/register", label: "Create an Account" },
+          ]}
+        />
+      </GatePanel>
+    </CourtGatePage>
   );
 }

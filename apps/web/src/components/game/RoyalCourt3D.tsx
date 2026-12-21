@@ -9,6 +9,10 @@ interface RoyalCourt3DProps {
   currentGuesserId?: string;
   currentTargetRole?: GameRole;
   confirmedRoleUsers?: string[];
+  /** Hidden players known not to hold the hunted chit (they took a swapped chit). */
+  clearedUserIds?: string[];
+  /** The Raja is about to reveal; nobody can be named yet. */
+  isRevealPhase?: boolean;
   myUserId?: string;
   isMyTurnToGuess: boolean;
   onSelectSuspect: (suspectId: string) => void;
@@ -19,6 +23,8 @@ export function RoyalCourt3D({
   currentGuesserId,
   currentTargetRole,
   confirmedRoleUsers = [],
+  clearedUserIds = [],
+  isRevealPhase = false,
   myUserId,
   isMyTurnToGuess,
   onSelectSuspect,
@@ -27,6 +33,9 @@ export function RoyalCourt3D({
 
   const guesserPlayer = players.find((p) => p.userId === currentGuesserId);
   const targetName = currentTargetRole ? DEFAULT_ROLE_CONFIGS[currentTargetRole].name : "Suspect";
+  const shortName = (role?: GameRole) => (role ? DEFAULT_ROLE_CONFIGS[role].name.split(" ")[0] : "");
+  const guesserRole = shortName(guesserPlayer?.revealedRole);
+  const roleName = (role: GameRole) => DEFAULT_ROLE_CONFIGS[role].name;
 
   return (
     <div className="relative p-6 rounded-3xl royal-glass border border-amber-500/30 overflow-hidden select-none">
@@ -50,18 +59,22 @@ export function RoyalCourt3D({
         {isMyTurnToGuess ? (
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/25 border-2 border-amber-400 text-amber-200 text-xs font-black animate-pulse shadow-lg shadow-amber-500/20">
             <Target className="w-4 h-4 text-amber-300" />
-            <span>YOUR TURN! Accuse who has {targetName}!</span>
+            <span>YOUR TURN! Find the {targetName}!</span>
           </div>
         ) : currentGuesserId ? (
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{guesserPlayer?.username} is interrogating the court...</span>
+            <span>
+              {isRevealPhase
+                ? `Waiting for ${guesserPlayer?.username} to reveal...`
+                : `${guesserPlayer?.username}${guesserRole ? ` the ${guesserRole}` : ""} is hunting the ${shortName(currentTargetRole)}...`}
+            </span>
           </div>
         ) : null}
       </div>
 
       {/* 3D Round-Table Pedestal Arena */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 lg:gap-5 perspective-1500 py-3 relative z-10">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4 lg:gap-5 perspective-1500 py-3 relative z-10">
         {players.map((p) => {
           const isSelf = p.userId === myUserId;
           const isGuesser = p.userId === currentGuesserId;
@@ -70,6 +83,7 @@ export function RoyalCourt3D({
             (p.revealedRole && p.userId !== currentGuesserId);
           const canGuess = isMyTurnToGuess && !isSelf && !isConfirmed;
           const isTargeted = hoveredSuspectId === p.userId && canGuess;
+          const isCleared = !isConfirmed && clearedUserIds.includes(p.userId);
 
           return (
             <div
@@ -100,7 +114,7 @@ export function RoyalCourt3D({
               {/* Active Guesser Royal Spotlight */}
               {isGuesser && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-amber-400 text-indigo-950 font-black text-[9px] uppercase tracking-wider shadow-md flex items-center gap-1">
-                  <Crown className="w-2.5 h-2.5" /> Turn Guesser
+                  <Crown className="w-2.5 h-2.5" /> {isRevealPhase ? "Revealing" : "Hunting"}
                 </div>
               )}
 
@@ -127,8 +141,21 @@ export function RoyalCourt3D({
 
               {/* Revealed Role Badge */}
               {p.revealedRole ? (
-                <div className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/25 border border-amber-400/50 text-amber-200 font-bold uppercase tracking-wider">
-                  {p.revealedRole}
+                <div
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider text-center ${
+                    isGuesser
+                      ? "court-badge-on-gold bg-[#3a0a0e] border border-[#7d5315] text-amber-100"
+                      : "bg-amber-400/25 border border-amber-400/50 text-amber-200"
+                  }`}
+                >
+                  {roleName(p.revealedRole)}
+                </div>
+              ) : isCleared ? (
+                <div
+                  className="text-[9px] px-2 py-0.5 rounded-full bg-slate-900/60 border border-slate-600 text-slate-300 font-bold uppercase leading-tight text-center max-w-full"
+                  title="Took a swapped chit, so cannot hold the one being hunted"
+                >
+                  Not the {shortName(currentTargetRole)}
                 </div>
               ) : isConfirmed ? (
                 <div className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold uppercase">
@@ -140,9 +167,9 @@ export function RoyalCourt3D({
               {canGuess && (
                 <button
                   type="button"
-                  className="w-full mt-1 py-1 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/20 transition-transform active:scale-95"
+                  className="court-name-btn w-full mt-1 py-1 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-black text-[10px] uppercase tracking-wider shadow-md shadow-amber-500/20 transition-transform active:scale-95"
                 >
-                  Accuse
+                  Name
                 </button>
               )}
             </div>

@@ -4,28 +4,31 @@ import { z } from "zod";
 export type GameRole =
   | "RAJA"
   | "RANI"
-  | "MANTHIRI"
-  | "POLICE"
-  | "THIRUDAN"
+  | "PRINCE"
+  | "MANTRI"
   | "SENAPATHI"
-  | "PRAJAI";
+  | "SIPAHI"
+  | "CHOR";
 
 export interface RoleConfig {
   id: GameRole;
   name: string;
+  /** Tamil name and a short epithet, shown on the chit. */
+  subtitle: string;
   points: number;
   description: string;
-  mustReveal: boolean; // Raja must reveal
-  isDetective: boolean; // Police or Manthiri guesses
-  isTarget: boolean; // Thirudan is target
+  mustReveal: boolean; // Royals (Raja, Rani, Prince) reveal themselves in order
+  isDetective: boolean; // Mantri names the Chor
+  isTarget: boolean; // Chor is the one being hunted
 }
 
 export const DEFAULT_ROLE_CONFIGS: Record<GameRole, RoleConfig> = {
   RAJA: {
     id: "RAJA",
     name: "Raja (King)",
+    subtitle: "ராஜா • The Sovereign Ruler",
     points: 1000,
-    description: "The King. Reveals himself and commands the Police to find the thief.",
+    description: "The King. Reveals first and opens the round.",
     mustReveal: true,
     isDetective: false,
     isTarget: false,
@@ -33,101 +36,91 @@ export const DEFAULT_ROLE_CONFIGS: Record<GameRole, RoleConfig> = {
   RANI: {
     id: "RANI",
     name: "Rani (Queen)",
+    subtitle: "ராணி • The Royal Consort",
+    points: 900,
+    description: "The Queen. Reveals second, right after the Raja.",
+    mustReveal: true,
+    isDetective: false,
+    isTarget: false,
+  },
+  PRINCE: {
+    id: "PRINCE",
+    name: "Prince (Ilavarasan)",
+    subtitle: "இளவரசன் • The Crown Heir",
+    points: 850,
+    description: "The Crown Heir. Reveals third, after the Rani. In play in 7-player courts.",
+    mustReveal: true,
+    isDetective: false,
+    isTarget: false,
+  },
+  MANTRI: {
+    id: "MANTRI",
+    name: "Mantri (Minister)",
+    subtitle: "மந்திரி • The Royal Minister",
     points: 800,
-    description: "The Queen. Safe noble status.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
-  },
-  MANTHIRI: {
-    id: "MANTHIRI",
-    name: "Manthiri (Minister)",
-    points: 700,
-    description: "The Royal Minister. Wise advisor.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
-  },
-  POLICE: {
-    id: "POLICE",
-    name: "Police (Officer)",
-    points: 500,
-    description: "The Lawkeeper. Must identify the Thirudan (Thief). If correct, keeps points. If wrong, thief steals points!",
+    description: "The Guesser. Must name the Chor among the players still hidden. Guess wrong and the Chor takes your points!",
     mustReveal: false,
     isDetective: true,
     isTarget: false,
   },
-  THIRUDAN: {
-    id: "THIRUDAN",
-    name: "Thirudan (Thief)",
+  SENAPATHI: {
+    id: "SENAPATHI",
+    name: "Senapathi (Commander)",
+    subtitle: "சேனாபதி • The Army Commander",
+    points: 700,
+    description: "High-value decoy. Stay silent so the Mantri does not mistake you for the Chor. In play in 6 & 7-player courts.",
+    mustReveal: false,
+    isDetective: false,
+    isTarget: false,
+  },
+  SIPAHI: {
+    id: "SIPAHI",
+    name: "Sipahi (Soldier)",
+    subtitle: "சிப்பாய் • The Royal Guard",
+    points: 500,
+    description: "Mid-tier decoy. Stay hidden; once the Mantri names a suspect, you make the arrest.",
+    mustReveal: false,
+    isDetective: false,
+    isTarget: false,
+  },
+  CHOR: {
+    id: "CHOR",
+    name: "Chor (Thief)",
+    subtitle: "திருடன் • The Elusive Thief",
     points: 0,
-    description: "The Thief. Must hide identity. Wins Police's points if Police fails to identify him!",
+    description: "The Target. Hide among the decoys. If the Mantri names the wrong player, you swap points with the Mantri!",
     mustReveal: false,
     isDetective: false,
     isTarget: true,
   },
-  SENAPATHI: {
-    id: "SENAPATHI",
-    name: "Senapathi (Commander)",
-    points: 400,
-    description: "The Army General. Included in 6 & 7-player games.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
-  },
-  PRAJAI: {
-    id: "PRAJAI",
-    name: "Prajai (Citizen)",
-    points: 300,
-    description: "The loyal Citizen. Included in 7-player games.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
-  },
 };
 
-export const ROLES_BY_PLAYER_COUNT: Record<number, GameRole[]> = {
-  5: ["RAJA", "RANI", "MANTHIRI", "POLICE", "THIRUDAN"],
-  6: ["RAJA", "RANI", "MANTHIRI", "POLICE", "SENAPATHI", "THIRUDAN"],
-  7: ["RAJA", "RANI", "MANTHIRI", "POLICE", "SENAPATHI", "PRAJAI", "THIRUDAN"],
-};
+/** Roles in hierarchy order, highest first. */
+export const ROLE_HIERARCHY: GameRole[] = ["RAJA", "RANI", "PRINCE", "MANTRI", "SENAPATHI", "SIPAHI", "CHOR"];
 
-export interface ChainStep {
-  guesserRole: GameRole;
-  targetRole: GameRole;
+/** Royals reveal themselves in this order (only those dealt this round). */
+/** @deprecated The round is now a chain hunt; only the Raja reveals. Kept for older imports. */
+export const ROYAL_REVEAL_ORDER: GameRole[] = ["RAJA"];
+
+/** The rank each seeker hunts next in a court of this size (Raja -> Rani -> ... -> Chor). */
+export function nextRoleInChain(role: GameRole, playerCount: number): GameRole | undefined {
+  const deck = ROLES_BY_PLAYER_COUNT[playerCount] ?? ROLES_BY_PLAYER_COUNT[5];
+  const i = deck.indexOf(role);
+  return i >= 0 ? deck[i + 1] : undefined;
 }
 
-export const GUESS_CHAIN_BY_PLAYER_COUNT: Record<number, ChainStep[]> = {
-  5: [
-    { guesserRole: "RAJA", targetRole: "RANI" },
-    { guesserRole: "RANI", targetRole: "MANTHIRI" },
-    { guesserRole: "MANTHIRI", targetRole: "POLICE" },
-    { guesserRole: "POLICE", targetRole: "THIRUDAN" },
-  ],
-  6: [
-    { guesserRole: "RAJA", targetRole: "RANI" },
-    { guesserRole: "RANI", targetRole: "MANTHIRI" },
-    { guesserRole: "MANTHIRI", targetRole: "SENAPATHI" },
-    { guesserRole: "SENAPATHI", targetRole: "POLICE" },
-    { guesserRole: "POLICE", targetRole: "THIRUDAN" },
-  ],
-  7: [
-    { guesserRole: "RAJA", targetRole: "RANI" },
-    { guesserRole: "RANI", targetRole: "MANTHIRI" },
-    { guesserRole: "MANTHIRI", targetRole: "SENAPATHI" },
-    { guesserRole: "SENAPATHI", targetRole: "PRAJAI" },
-    { guesserRole: "PRAJAI", targetRole: "POLICE" },
-    { guesserRole: "POLICE", targetRole: "THIRUDAN" },
-  ],
+export const ROLES_BY_PLAYER_COUNT: Record<number, GameRole[]> = {
+  5: ["RAJA", "RANI", "MANTRI", "SIPAHI", "CHOR"],
+  6: ["RAJA", "RANI", "MANTRI", "SENAPATHI", "SIPAHI", "CHOR"],
+  7: ["RAJA", "RANI", "PRINCE", "MANTRI", "SENAPATHI", "SIPAHI", "CHOR"],
 };
 
 export type GameState =
   | "LOBBY"
   | "STARTING"
-  | "CHIT_PICKING" // Chits generated, players receive chits
-  | "KING_REVEAL" // King revealed
-  | "POLICE_GUESSING" // Legacy Police guessing
-  | "GUESSING_PHASE" // Hierarchical Chain: Raja -> Rani -> Manthiri -> Police -> Thief
+  | "SHUFFLING" // Kulukkal: chits are gathered and shaken in the brass bowl before every round
+  | "CHIT_PICKING" // Chits dealt; royals reveal in order: Raja -> Rani -> Prince
+  | "GUESSING_PHASE" // Mantri names the Chor among the hidden players
   | "ROUND_RESULTS" // Scores shown for the round
   | "MATCH_FINISHED";
 
@@ -144,6 +137,149 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   roundsToPlay: 5,
   timePerTurnSeconds: 30,
 };
+
+// ---------------------------------------------------------------------------
+// AI bots
+// ---------------------------------------------------------------------------
+export type BotDifficulty = "EASY" | "MEDIUM" | "HARD";
+export type BotDifficultyPreset = BotDifficulty | "MIXED";
+export type BotPace = "FAST" | "NORMAL" | "REALISTIC";
+/** Seven character archetypes a bot can wear. */
+export type BotArchetype = "SAGE" | "WARRIOR" | "QUEEN" | "PRINCE" | "MINISTER" | "MERCHANT" | "TRICKSTER";
+/** Public mood a bot shows. Only ever set from public events, so it never leaks a hidden chit. */
+export type BotEmotion = "CALM" | "THINKING" | "PROUD" | "DELIGHTED" | "VEXED";
+
+export const BOT_ARCHETYPES: Record<BotArchetype, { label: string; icon: string }> = {
+  SAGE: { label: "Sage", icon: "🧙" },
+  WARRIOR: { label: "Warrior", icon: "⚔️" },
+  QUEEN: { label: "Queen", icon: "👸" },
+  PRINCE: { label: "Prince", icon: "🤴" },
+  MINISTER: { label: "Minister", icon: "📜" },
+  MERCHANT: { label: "Merchant", icon: "💰" },
+  TRICKSTER: { label: "Trickster", icon: "🎭" },
+};
+
+export const BOT_EMOTIONS: Record<BotEmotion, { label: string; icon: string }> = {
+  CALM: { label: "Calm", icon: "🙂" },
+  THINKING: { label: "Thinking", icon: "🤔" },
+  PROUD: { label: "Proud", icon: "😌" },
+  DELIGHTED: { label: "Delighted", icon: "😄" },
+  VEXED: { label: "Vexed", icon: "😤" },
+};
+
+// ---------------------------------------------------------------------------
+// Profile avatars
+// ---------------------------------------------------------------------------
+
+/**
+ * Portraits a player can wear on their profile and at the table. The id is what
+ * is stored on the user. An avatar is only a face: it never reflects the secret
+ * chit its owner holds.
+ */
+export const AVATAR_SETS: { group: string; label: string; faces: { id: string; name: string }[] }[] = (
+  [
+    ["raja", "Raja", ["Elder Raja", "Jolly Raja", "Warrior Raja", "Scholar Raja", "Young Raja"]],
+    ["rani", "Rani", ["Elder Rani", "Youthful Rani", "Warrior Rani", "Jolly Rani", "Noble Rani"]],
+    ["prince", "Prince", ["Dashing Prince", "Pampered Prince", "Scholar Prince", "Hunter Prince", "Little Prince"]],
+    ["mantri", "Mantri", ["Elder Vizier", "Sharp Advisor", "Scholar Mantri", "Detective Mantri", "Eccentric Mantri"]],
+    ["senapathi", "Senapathi", ["Grizzled General", "Burly Champion", "Fierce Officer", "Bald Fortress", "Jolly Chief"]],
+    ["sipahi", "Sipahi", ["Teen Rookie", "Veteran Guard", "Clumsy Sentinel", "Eager Recruit", "Elder Watchman"]],
+    ["chor", "Chor", ["Young Pickpocket", "Highway Bandit", "Crafty Swindler", "Night Prowler", "Old Rascal"]],
+  ] as [string, string, string[]][]
+).map(([group, label, names]) => ({
+  group,
+  label,
+  faces: names.map((name, i) => ({ id: `${group}_${i + 1}`, name })),
+}));
+
+const AVATAR_NAMES = new Map(AVATAR_SETS.flatMap((s) => s.faces.map((f) => [f.id, f.name] as const)));
+
+/** The portrait's name, or undefined when the player has not chosen one yet. */
+export const avatarName = (id?: string | null): string | undefined => (id ? AVATAR_NAMES.get(id) : undefined);
+export const isAvatarId = (id?: string | null): id is string => avatarName(id) !== undefined;
+
+/** The portrait worn by a bot without a persona of its own. */
+export const BOT_ARCHETYPE_AVATAR: Record<BotArchetype, string> = {
+  SAGE: "mantri_1",
+  WARRIOR: "senapathi_3",
+  QUEEN: "rani_5",
+  PRINCE: "prince_1",
+  MINISTER: "mantri_2",
+  MERCHANT: "raja_2",
+  TRICKSTER: "mantri_5",
+};
+
+/** Curated royal personas for bot seats. */
+export const BOT_PERSONAS: { name: string; archetype: BotArchetype; avatar: string }[] = [
+  { name: "Chanakya AI", archetype: "MINISTER", avatar: "mantri_2" },
+  { name: "Birbal AI", archetype: "TRICKSTER", avatar: "mantri_3" },
+  { name: "Padmini AI", archetype: "QUEEN", avatar: "rani_2" },
+  { name: "Vikram AI", archetype: "WARRIOR", avatar: "senapathi_3" },
+  { name: "Devasena AI", archetype: "QUEEN", avatar: "rani_3" },
+  { name: "Raghav AI", archetype: "PRINCE", avatar: "prince_1" },
+  { name: "Tenali AI", archetype: "TRICKSTER", avatar: "mantri_5" },
+  { name: "Vasishta AI", archetype: "SAGE", avatar: "mantri_1" },
+  { name: "Kubera AI", archetype: "MERCHANT", avatar: "raja_2" },
+];
+
+/** The portrait a bot wears: its persona's own face, or one that suits its archetype. */
+export const botAvatar = (name: string, archetype: BotArchetype): string =>
+  BOT_PERSONAS.find((p) => p.name === name)?.avatar ?? BOT_ARCHETYPE_AVATAR[archetype];
+
+/** Thinking delay ranges (ms) for each bot pace. */
+export const BOT_PACE_MS: Record<BotPace, [number, number]> = {
+  FAST: [600, 1200],
+  NORMAL: [1500, 2800],
+  REALISTIC: [2500, 4500],
+};
+
+/** Roman-numeral marker shown on a bot's crest for each difficulty. */
+export const BOT_DIFFICULTY_MARK: Record<BotDifficulty, string> = { EASY: "I", MEDIUM: "II", HARD: "III" };
+
+export const BOT_KULUKKAL_QUICK_MS = 2500;
+
+export const BotDifficultySchema = z.enum(["EASY", "MEDIUM", "HARD"]);
+export const BotArchetypeSchema = z.enum(["SAGE", "WARRIOR", "QUEEN", "PRINCE", "MINISTER", "MERCHANT", "TRICKSTER"]);
+
+export const BotSeatSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2)
+    .max(20)
+    .regex(/^[A-Za-z0-9 _.'-]+$/, "Bot names can use letters, numbers, spaces and _ . ' -")
+    .optional(),
+  difficulty: BotDifficultySchema.optional(),
+  archetype: BotArchetypeSchema.optional(),
+});
+export type BotSeatConfig = z.infer<typeof BotSeatSchema>;
+
+/**
+ * POST /api/ai-matches.
+ * Solo: every seat but yours is a bot (4-6 bots) and the match starts as you arrive.
+ * Mixed: a private room with `botCount` bots (0 up to maxPlayers - 1); friends fill the rest.
+ */
+export const CreateAiMatchSchema = z
+  .object({
+    mode: z.enum(["SOLO", "MIXED"]).default("SOLO"),
+    maxPlayers: z.number().int().min(5).max(7).default(5),
+    botCount: z.number().int().min(0).max(6).optional(),
+    preset: z.enum(["EASY", "MEDIUM", "HARD", "MIXED"]).default("MEDIUM"),
+    pace: z.enum(["FAST", "NORMAL", "REALISTIC"]).default("NORMAL"),
+    targetScore: z.number().int().min(1000).max(10000).default(3000),
+    roundsToPlay: z.number().int().min(1).max(20).default(5),
+    quickKulukkal: z.boolean().default(false),
+    seats: z.array(BotSeatSchema).max(6).optional(),
+  })
+  .refine((d) => d.mode !== "SOLO" || d.botCount === undefined || d.botCount === d.maxPlayers - 1, {
+    message: "In solo play every other seat is a bot",
+    path: ["botCount"],
+  })
+  .refine((d) => d.botCount === undefined || d.botCount <= d.maxPlayers - 1, {
+    message: "Too many bots for this court",
+    path: ["botCount"],
+  });
+export type CreateAiMatchInput = z.infer<typeof CreateAiMatchSchema>;
 
 // User & Auth Schemas
 export const RegisterSchema = z.object({
@@ -167,7 +303,7 @@ export const LoginSchema = z.object({
 
 export const UpdateProfileSchema = z.object({
   username: z.string().min(3).max(20).optional(),
-  avatar: z.string().url().or(z.string().regex(/^avatar_[1-9]$/)).optional(),
+  avatar: z.string().refine(isAvatarId, "Choose one of the court portraits").optional(),
 });
 
 export const ChangePasswordSchema = z.object({
@@ -219,6 +355,12 @@ export interface PublicPlayerInfo {
   score: number;
   revealedRole?: GameRole; // Only revealed when allowed (King in KING_REVEAL, or everyone in ROUND_RESULTS)
   isConnected: boolean;
+  /** AI bot seat (a stand-in keeps the human's name and is marked too). */
+  isBot?: boolean;
+  isStandIn?: boolean;
+  botDifficulty?: BotDifficulty;
+  botArchetype?: BotArchetype;
+  botEmotion?: BotEmotion;
 }
 
 // Room View state sent to clients
@@ -234,25 +376,57 @@ export interface RoomStateView {
   timeRemaining?: number;
   players: PublicPlayerInfo[];
   kingPlayerId?: string;
-  policePlayerId?: string;
-  suspectPlayerId?: string;
+  mantriPlayerId?: string; // Known once the royals have revealed
+  chorPlayerId?: string; // Only set once the round is resolved
+  suspectPlayerId?: string; // Player the Mantri named
   lastGuessCorrect?: boolean;
   roundScores?: Record<string, { role: GameRole; roundPoints: number; totalScore: number }>;
   winnerPlayerId?: string;
 
-  // Hierarchical Chain Flow
+  // Turn flow. In CHIT_PICKING the current player is the Raja, who must reveal.
+  // In GUESSING_PHASE it is the seeker, hunting the next rank down (currentTargetRole).
+  // A right guess locks the seeker's points and the found player becomes the seeker;
+  // a wrong guess swaps the two chits and the new holder of the seeker's chit hunts on.
   currentGuesserId?: string;
   currentGuesserRole?: GameRole;
   currentTargetRole?: GameRole;
-  confirmedRoleUsers?: string[];
+  confirmedRoleUsers?: string[]; // Players whose identity is public and cannot be accused
+  /** Hidden players publicly known not to hold the hunted chit (they swapped it away). */
+  clearedUserIds?: string[];
+  /** How many guesses have been made this round (for client animations). */
+  guessCount?: number;
+  /** The last guess this round: who named whom, and whether it was right. */
+  lastGuess?: { guesserId: string; suspectId: string; correct: boolean; targetRole: GameRole };
   lastAnnouncement?: string;
-  lastSwap?: {
-    player1Name: string;
-    player2Name: string;
-    newRole: GameRole;
-    text: string;
-  };
+
+  // Kulukkal (shuffle) phase, present while state === "SHUFFLING".
+  // remainingMs is measured on the server at broadcast time so every client stays in sync.
+  kulukkal?: KulukkalInfo;
+
+  // Active turn timer (Raja reveal or chain guess). Milliseconds left at broadcast time.
+  turnEndsInMs?: number;
+  turnDurationMs?: number;
+
+  /** A court with any AI bot: results count toward practice stats only, never the ranked board. */
+  isPractice?: boolean;
+  botPace?: BotPace;
+  /** Disconnected humans are replaced by a stand-in bot after the grace period. */
+  autoStandIn?: boolean;
 }
+
+export interface KulukkalInfo {
+  round: number;
+  seed: number; // shared seed so every client plays the identical toss choreography
+  durationMs: number;
+  remainingMs: number;
+}
+
+/** Server timing defaults (milliseconds). */
+export const GAME_TIMINGS = {
+  kulukkalMs: 7000,
+  roundReviewMs: 6500,
+  turnMs: 30000,
+} as const;
 
 // Private Player Chit - only sent securely to the specific player!
 export interface PrivateChitData {
@@ -267,25 +441,17 @@ export interface ServerToClientEvents {
   "room:player-left": (userId: string) => void;
   "room:chat": (data: { userId: string; username: string; message: string; timestamp: string }) => void;
   "game:chit-assigned": (chit: PrivateChitData) => void;
-  "game:police-called": (data: { policeId: string; message: string }) => void;
-  "game:card-swapped": (data: {
-    player1Id: string;
-    player1Name: string;
-    player2Id: string;
-    player2Name: string;
-    newRole: GameRole;
-    message: string;
-  }) => void;
   "game:round-ended": (result: {
     round: number;
-    policeId: string;
-    thiefId: string;
+    mantriId: string;
+    chorId: string;
     suspectId: string;
     isCorrect: boolean;
     scores: Record<string, number>;
     roles: Record<string, GameRole>;
   }) => void;
   "game:match-finished": (data: { winnerId: string; finalScores: Record<string, number> }) => void;
+  "room:left": () => void;
   "error:message": (error: { code: string; message: string }) => void;
 }
 
@@ -294,9 +460,16 @@ export interface ClientToServerEvents {
   "room:leave": () => void;
   "room:toggle-ready": () => void;
   "room:start-game": () => void;
-  "game:reveal-king": () => void;
-  "game:police-guess": (suspectUserId: string) => void;
+  "game:reveal-royal": () => void;
   "game:make-guess": (suspectUserId: string) => void;
   "room:send-chat": (message: string) => void;
   "game:rematch-request": () => void;
+  // Host-only bot seat controls (waiting chamber)
+  "room:add-bot": (seat?: BotSeatConfig) => void;
+  "room:remove-bot": (botId?: string) => void;
+  "room:fill-bots": (difficulty?: BotDifficulty) => void;
+  "room:set-bot-difficulty": (botId: string, difficulty: BotDifficulty) => void;
+  "room:set-auto-stand-in": (enabled: boolean) => void;
+  // Host-only, mid-match: hand a disconnected player's seat to a stand-in bot
+  "room:replace-with-bot": (userId: string) => void;
 }

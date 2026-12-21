@@ -1,12 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Navbar } from "@/components/Navbar";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Users, Plus, Hash, Shield, Crown, Loader2, AlertCircle } from "lucide-react";
+import { copyToClipboard } from "@/lib/clipboard";
+import { AlertCircle, Check, CheckCircle2, Copy, Users } from "lucide-react";
+import { DarbarShell, DarbarLoading } from "@/components/darbar/DarbarShell";
+import { RoyalCrest } from "@/components/darbar/RoyalCrest";
+import { RoyalCard } from "@/components/darbar/RoyalCard";
+import { RoyalButton } from "@/components/darbar/RoyalButton";
+import { MandalaRing } from "@/components/darbar/ornaments";
+import { useDarbarSound } from "@/components/darbar/useDarbarSound";
 
 export default function TeamsPage() {
-  const { token, user } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
+  const router = useRouter();
+  const sound = useDarbarSound();
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [myTeams, setMyTeams] = useState<any[]>([]);
   const [publicTeams, setPublicTeams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -18,11 +28,9 @@ export default function TeamsPage() {
   const [success, setSuccess] = useState("");
 
   const fetchTeams = async () => {
-    if (!token) return;
+    if (!user) return;
     try {
-      const res = await fetch("/api/teams", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch("/api/teams");
       const data = await res.json();
       if (data.success) {
         setMyTeams(data.myTeams);
@@ -36,8 +44,19 @@ export default function TeamsPage() {
   };
 
   useEffect(() => {
-    if (token) fetchTeams();
-  }, [token]);
+    if (user) fetchTeams();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!authLoading && !user) router.push("/login");
+  }, [authLoading, user, router]);
+
+  const copyInvite = async (code: string) => {
+    if (await copyToClipboard(code)) {
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(null), 1800);
+    }
+  };
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,10 +66,7 @@ export default function TeamsPage() {
     try {
       const res = await fetch("/api/teams", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: teamName, description: teamDesc }),
       });
       const data = await res.json();
@@ -73,10 +89,7 @@ export default function TeamsPage() {
     try {
       const res = await fetch("/api/teams/join-by-code", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ inviteCode: inviteCode.trim().toUpperCase() }),
       });
       const data = await res.json();
@@ -90,190 +103,214 @@ export default function TeamsPage() {
     }
   };
 
+  if (authLoading || !user) return <DarbarLoading />;
+
+  const InviteSeal = ({ code }: { code: string }) => (
+    <button
+      type="button"
+      className="darbar-seal darbar-seal--small"
+      onClick={() => copyInvite(code)}
+      aria-label={`Copy invite code ${code}`}
+      title="Copy invite code"
+    >
+      <span className="darbar-seal-code">{code}</span>
+      {copiedCode === code ? <Check className="w-3 h-3" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
+    </button>
+  );
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar />
+    <DarbarShell user={user} onLogout={() => logout()} sound={sound}>
+      <RoyalCrest
+        compact
+        title="Royal Guilds"
+        ribbon="Forge Alliances Across the Kingdom"
+        subline="Guilds & Teams"
+      />
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-8">
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-400 to-amber-200 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <Users className="w-8 h-8 text-indigo-950 fill-indigo-950" />
-          </div>
-          <h1 className="font-royal text-3xl font-bold text-gold-gradient">Royal Guilds & Teams</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Form alliances, create guilds, and invite companions for exclusive team matches
-          </p>
-        </div>
-
+      <div className="darbar-page">
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-            {error}
+          <div className="darbar-alert" role="alert">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
         {success && (
-          <div className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
-            {success}
+          <div className="darbar-alert darbar-alert--success" role="status">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{success}</span>
           </div>
         )}
+        <span className="sr-only" aria-live="polite">
+          {copiedCode ? "Invite code copied" : ""}
+        </span>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Create & Join Forms */}
-          <div className="space-y-6">
+        <div className="darbar-page-grid">
+          <div className="darbar-page-col">
             {/* Create Team */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <Plus className="w-5 h-5" />
-                Establish Guild
-              </h2>
-
-              <form onSubmit={handleCreateTeam} className="space-y-3.5">
+            <RoyalCard
+              index={1}
+              emblem="/images/darbar/emblem-palace.png"
+              title="Establish Guild"
+              subtitle="Raise your banner and gather companions."
+              headingId="create-guild-heading"
+              onHover={() => sound.chime()}
+            >
+              <form onSubmit={handleCreateTeam} className="darbar-form">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 uppercase">
+                  <label htmlFor="team-name" className="darbar-label">
                     Team / Guild Name
                   </label>
                   <input
+                    id="team-name"
                     type="text"
                     required
                     value={teamName}
                     onChange={(e) => setTeamName(e.target.value)}
                     placeholder="e.g. Pallava Royal Guard"
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400"
+                    className="darbar-input darbar-input--text"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 uppercase">
+                  <label htmlFor="team-desc" className="darbar-label">
                     Motto or Description
                   </label>
                   <textarea
+                    id="team-desc"
                     rows={2}
                     value={teamDesc}
                     onChange={(e) => setTeamDesc(e.target.value)}
                     placeholder="Our realm fears no thief..."
-                    className="w-full px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-400"
+                    className="darbar-input darbar-input--text darbar-textarea"
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-bold text-xs shadow-md shadow-amber-500/20 transition"
-                >
+                <RoyalButton type="submit" variant="decree" onClick={() => sound.chime(true)}>
                   Create Guild
-                </button>
+                </RoyalButton>
               </form>
-            </div>
+            </RoyalCard>
 
             {/* Join by Code */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <Hash className="w-5 h-5" />
-                Join via Invitation Code
-              </h2>
-
-              <form onSubmit={handleJoinByCode} className="space-y-3.5">
+            <RoyalCard
+              index={2}
+              emblem="/images/darbar/emblem-gate.png"
+              title="Join by Invitation"
+              subtitle="Enter the seal a guild has sent you."
+              headingId="join-guild-heading"
+              onHover={() => sound.chime()}
+            >
+              <form onSubmit={handleJoinByCode} className="darbar-form">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 uppercase">
+                  <label htmlFor="invite-code" className="darbar-label">
                     Invite Code
                   </label>
                   <input
+                    id="invite-code"
                     type="text"
                     required
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                     placeholder="e.g. TMROYAL"
-                    className="w-full px-4 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700/60 text-white font-mono uppercase tracking-widest text-sm focus:outline-none focus:border-amber-400"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="darbar-input"
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold text-xs transition"
-                >
+                <RoyalButton type="submit" variant="decree" disabled={!inviteCode.trim()} onClick={() => sound.chime(true)}>
                   Join Team
-                </button>
+                </RoyalButton>
               </form>
-            </div>
+            </RoyalCard>
           </div>
 
-          {/* Teams List (My Teams & Directory) */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="darbar-page-col">
             {/* My Teams */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <Crown className="w-5 h-5" />
-                My Memberships
-              </h2>
-
+            <RoyalCard
+              index={3}
+              emblem="/images/darbar/emblem-crown.png"
+              title="My Memberships"
+              subtitle="The guilds that fly your colours."
+              headingId="my-teams-heading"
+              onHover={() => sound.chime()}
+            >
               {loading ? (
-                <div className="py-8 flex justify-center">
-                  <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                <div className="darbar-courts-empty">
+                  <MandalaRing className="darbar-queue-ring" />
+                  <span className="darbar-shimmer-text">Consulting the guild rolls…</span>
                 </div>
               ) : myTeams.length === 0 ? (
-                <p className="text-slate-400 text-xs py-4 text-center">
-                  You have not joined any teams yet. Create one or join using an invite code.
-                </p>
+                <div className="darbar-courts-empty">
+                  <p>You have not joined any teams yet.</p>
+                  <p className="darbar-muted">Create one or join using an invite code.</p>
+                </div>
               ) : (
-                <div className="space-y-3">
+                <ul className="darbar-courts">
                   {myTeams.map((team) => (
-                    <div
-                      key={team.id}
-                      className="p-4 rounded-2xl bg-slate-900/40 border border-slate-800 flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-royal font-bold text-slate-100 text-sm">{team.name}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 font-mono">
-                            {team.inviteCode}
-                          </span>
+                    <li key={team.id} className="darbar-court-row">
+                      <div className="darbar-court-info">
+                        <div className="darbar-court-name">
+                          <span>{team.name}</span>
+                          <span className="darbar-role-badge">{team.myRole}</span>
                         </div>
-                        <p className="text-xs text-slate-400 mt-1">{team.description || "No motto"}</p>
-                        <div className="text-[11px] text-slate-500 mt-1">
-                          Role: <span className="text-amber-300">{team.myRole}</span> · Members: {team.memberCount}
+                        <p className="darbar-row-motto">{team.description || "No motto"}</p>
+                        <div className="darbar-court-slots">
+                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{team.memberCount} members</span>
                         </div>
                       </div>
-                    </div>
+                      <InviteSeal code={team.inviteCode} />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </div>
+            </RoyalCard>
 
             {/* Public Teams Directory */}
-            <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-              <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-                <Shield className="w-5 h-5" />
-                Guild Directory
-              </h2>
-
+            <RoyalCard
+              index={4}
+              emblem="/images/darbar/emblem-swords.png"
+              title="Guild Directory"
+              subtitle="Public guilds recruiting across the kingdom."
+              headingId="directory-heading"
+              onHover={() => sound.chime()}
+            >
               {loading ? (
-                <div className="py-8 flex justify-center">
-                  <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                <div className="darbar-courts-empty">
+                  <MandalaRing className="darbar-queue-ring" />
+                  <span className="darbar-shimmer-text">Consulting the guild rolls…</span>
+                </div>
+              ) : publicTeams.length === 0 ? (
+                <div className="darbar-courts-empty">
+                  <p>No public guilds yet.</p>
+                  <p className="darbar-muted">Be the first to raise a banner.</p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <ul className="darbar-courts">
                   {publicTeams.map((team) => (
-                    <div
-                      key={team.id}
-                      className="p-4 rounded-2xl bg-slate-900/40 border border-slate-800 flex items-center justify-between"
-                    >
-                      <div>
-                        <span className="font-royal font-bold text-slate-100 text-sm">{team.name}</span>
-                        <p className="text-xs text-slate-400 mt-0.5">{team.description}</p>
-                        <span className="text-[11px] text-slate-500">
-                          Leader: {team.owner.username} · {team.memberCount} members
-                        </span>
+                    <li key={team.id} className="darbar-court-row">
+                      <div className="darbar-court-info">
+                        <div className="darbar-court-name">
+                          <span>{team.name}</span>
+                        </div>
+                        {team.description && <p className="darbar-row-motto">{team.description}</p>}
+                        <div className="darbar-court-slots">
+                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            Leader: {team.owner.username} · {team.memberCount} members
+                          </span>
+                        </div>
                       </div>
-
-                      <span className="font-mono text-xs text-amber-300 bg-amber-500/10 px-2 py-1 rounded">
-                        {team.inviteCode}
-                      </span>
-                    </div>
+                      <InviteSeal code={team.inviteCode} />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </div>
+            </RoyalCard>
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </DarbarShell>
   );
 }

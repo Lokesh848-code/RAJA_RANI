@@ -1,5 +1,10 @@
 import { Router, Response } from "express";
-import { CreateRoomSchema, JoinRoomSchema } from "@raja-rani/shared";
+import {
+  CreateRoomSchema,
+  CreateAiMatchSchema,
+  BOT_KULUKKAL_QUICK_MS,
+  type BotDifficulty,
+} from "@raja-rani/shared";
 import { RoomManager } from "../game/RoomManager";
 import { MatchmakingQueue } from "../game/MatchmakingQueue";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
@@ -44,11 +49,68 @@ router.post("/rooms", requireAuth, async (req: AuthenticatedRequest, res: Respon
   }
 });
 
+// POST /api/ai-matches (one-click court with AI bots)
+// SOLO fills every other seat with bots and starts once you arrive;
+// MIXED opens a private room with some bots and leaves the rest for friends.
+const MIXED_ORDER: BotDifficulty[] = ["EASY", "MEDIUM", "HARD"];
+router.post("/ai-matches", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = CreateAiMatchSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: parsed.error.errors[0]?.message || "Invalid bot match settings",
+      details: parsed.error.errors,
+    });
+  }
+  const opts = parsed.data;
+  const botCount = opts.mode === "SOLO" ? opts.maxPlayers - 1 : opts.botCount ?? opts.maxPlayers - 1;
+
+  // Leave any waiting room first so the user is only seated once
+  const existing = roomManager.getRoomForUser(req.user!.id);
+  if (existing && existing.state !== "LOBBY" && existing.state !== "MATCH_FINISHED") {
+    return res.status(409).json({ success: false, error: "Finish or leave your current match first" });
+  }
+  if (existing) roomManager.leaveRoom(req.user!.id);
+
+  try {
+    const room = await roomManager.createRoom(
+      {
+        id: req.user!.id,
+        username: req.user!.username,
+        playerCode: req.user!.playerCode,
+        avatar: req.user!.avatar,
+      },
+      {
+        maxPlayers: opts.maxPlayers,
+        isPrivate: true,
+        targetScore: opts.targetScore,
+        roundsToPlay: opts.roundsToPlay,
+        botPace: opts.pace,
+        kulukkalMs: opts.quickKulukkal ? BOT_KULUKKAL_QUICK_MS : undefined,
+        autoStart: opts.mode === "SOLO",
+        autoStandIn: opts.mode === "MIXED",
+      }
+    );
+    for (let i = 0; i < botCount; i++) {
+      const seat = opts.seats?.[i] ?? {};
+      const preset = opts.preset === "MIXED" ? MIXED_ORDER[i % MIXED_ORDER.length] : opts.preset;
+      roomManager.addBot(room, seat, preset);
+    }
+    return res.status(201).json({ success: true, roomCode: room.roomCode, botCount, mode: opts.mode });
+  } catch (error: any) {
+    console.error("Create AI match error:", error);
+    return res.status(500).json({ success: false, error: "Failed to open the AI court" });
+  }
+});
+
 // GET /api/rooms (Browse Public Rooms)
-router.get("/rooms", requireAuth, async (_req: AuthenticatedRequest, res: Response) => {
+router.get("/rooms", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const list = roomManager.listPublicRooms();
-    return res.json({ success: true, rooms: list });
+    // A match this player walked out of: their seat is kept, so the lobby can lead them back
+    const mine = roomManager.getRoomForUser(req.user!.id);
+    const inPlay = mine && mine.state !== "LOBBY" && mine.state !== "MATCH_FINISHED";
+    return res.json({ success: true, rooms: list, activeRoomCode: inPlay ? mine.roomCode : null });
   } catch (error) {
     return res.status(500).json({ success: false, error: "Failed to fetch public rooms" });
   }
@@ -157,9 +219,34 @@ router.get("/matchmaking/status", requireAuth, async (req: AuthenticatedRequest,
   }
 });
 
-// Leaderboard
+// Leaderboard. ?board=practice lists bot-match results; the default is the ranked, human-only board.
 router.get("/leaderboard", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.query.board === "practice") {
+      const rows = await prisma.practiceStat.findMany({
+        take: 25,
+        where: { gamesPlayed: { gt: 0 } },
+        orderBy: [{ wins: "desc" }, { totalPoints: "desc" }, { gamesPlayed: "asc" }],
+        include: { user: { select: { id: true, username: true, playerCode: true, avatar: true } } },
+      });
+      return res.json({
+        success: true,
+        board: "practice",
+        leaderboard: rows.map((stat, idx) => ({
+          rank: idx + 1,
+          userId: stat.user.id,
+          username: stat.user.username,
+          playerCode: stat.user.playerCode,
+          avatar: stat.user.avatar,
+          rating: null,
+          wins: stat.wins,
+          losses: stat.losses,
+          totalPoints: stat.totalPoints,
+          gamesPlayed: stat.gamesPlayed,
+        })),
+      });
+    }
+
     const topPlayers = await prisma.playerStat.findMany({
       take: 25,
       orderBy: [{ rating: "desc" }, { wins: "desc" }, { totalPoints: "desc" }],
@@ -177,6 +264,7 @@ router.get("/leaderboard", requireAuth, async (req: AuthenticatedRequest, res: R
 
     return res.json({
       success: true,
+      board: "ranked",
       leaderboard: topPlayers.map((stat, idx) => ({
         rank: idx + 1,
         userId: stat.user.id,

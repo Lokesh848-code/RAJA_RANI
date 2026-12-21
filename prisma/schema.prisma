@@ -24,6 +24,7 @@ model User {
   gamePlayers         GamePlayer[]
   hostedRooms         GameRoom[]           @relation("RoomHost")
   playerStat          PlayerStat?
+  practiceStat        PracticeStat?
 
   @@index([playerCode])
   @@index([email])
@@ -62,6 +63,18 @@ model PlayerStat {
   losses      Int      @default(0)
   totalPoints Int      @default(0)
   rating      Int      @default(1200)
+  updatedAt   DateTime @updatedAt
+}
+
+// Results of matches with AI bots. Kept apart so practice never moves the ranked board.
+model PracticeStat {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gamesPlayed Int      @default(0)
+  wins        Int      @default(0)
+  losses      Int      @default(0)
+  totalPoints Int      @default(0)
   updatedAt   DateTime @updatedAt
 }
 

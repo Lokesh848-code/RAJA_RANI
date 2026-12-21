@@ -1,0 +1,196 @@
+/*
+ * Royal Darbar skin for the game chamber.
+ * The chamber's markup is built from Tailwind utilities (navy glass, slate, amber);
+ * inside .darbar-game those are re-mapped onto the Darbar palette, so every panel,
+ * including the 3D court card and bot controls, reads as crimson velvet and brass.
+ */
+
+/* Let the chamber's full-screen overlays (Kulukkal, reveals, victory) rise above the palace header */
+.darbar-main:has(> .darbar-game) {
+  z-index: auto;
+}
+
+.darbar-game {
+  font-family: var(--font-data);
+  color: var(--ivory-cream);
+}
+
+/* ---------- Panels: crimson velvet with a brass frame ---------- */
+.darbar-game .royal-glass,
+.darbar-game .royal-glass-gold {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(150, 30, 38, 0.94) 0%, rgba(92, 15, 20, 0.93) 45%, rgba(46, 7, 10, 0.95) 100%);
+  border: 1.5px solid var(--gold-primary) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 163, 0.4),
+    inset 0 0 0 5px rgba(46, 7, 10, 0.5),
+    inset 0 0 0 6px rgba(212, 161, 59, 0.3),
+    inset 0 0 34px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(125, 83, 21, 0.9),
+    0 18px 38px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+/* Gold filigree line along the top edge of each panel */
+.darbar-game .royal-glass::after,
+.darbar-game .royal-glass-gold::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 18%;
+  right: 18%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--gold-highlight), transparent);
+  opacity: 0.75;
+}
+
+/* ---------- Type ---------- */
+.darbar-game .font-royal {
+  font-family: var(--font-heading);
+  letter-spacing: 0.05em;
+}
+.darbar-game .text-gold-gradient {
+  font-family: var(--font-display);
+  background: var(--gold-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
+}
+.darbar-game .text-amber-200,
+.darbar-game .text-amber-300,
+.darbar-game .text-amber-400 {
+  color: var(--gold-highlight);
+}
+.darbar-game .text-slate-200,
+.darbar-game .text-slate-300,
+.darbar-game .text-white {
+  color: var(--ivory-cream);
+}
+.darbar-game .text-slate-400,
+.darbar-game .text-slate-500 {
+  color: var(--parchment-muted);
+}
+.darbar-game .text-slate-600 {
+  color: rgba(223, 200, 158, 0.55);
+}
+
+/* ---------- Inset surfaces: rows, seats, chat bubbles, bot list ---------- */
+.darbar-game [class*="bg-slate-900"],
+.darbar-game [class*="bg-indigo-950"],
+.darbar-game [class*="bg-[#1f1008]"] {
+  background-color: rgba(30, 5, 7, 0.62) !important;
+}
+.darbar-game [class*="border-slate-7"],
+.darbar-game [class*="border-slate-8"] {
+  border-color: rgba(212, 161, 59, 0.28) !important;
+}
+.darbar-game [class*="border-amber-500"] {
+  border-color: rgba(212, 161, 59, 0.55) !important;
+}
+.darbar-game [class*="bg-white/5"],
+.darbar-game [class*="bg-amber-500/10"],
+.darbar-game [class*="bg-amber-500/20"] {
+  background-color: rgba(212, 161, 59, 0.12) !important;
+}
+.darbar-game [class*="hover:bg-amber-500/20"]:hover,
+.darbar-game [class*="hover:bg-white/10"]:hover {
+  background-color: rgba(212, 161, 59, 0.24) !important;
+}
+
+/* Empty throne: a dashed brass outline */
+.darbar-game [class*="border-dashed"] {
+  border-color: rgba(212, 161, 59, 0.4) !important;
+  background: rgba(30, 5, 7, 0.35) !important;
+}
+
+/* ---------- Primary actions: the brass decree button ---------- */
+.darbar-game [class*="from-amber-500"],
+.darbar-game [class*="from-amber-400"] {
+  font-family: var(--font-heading);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3a0a0e !important;
+  background-image: linear-gradient(180deg, #fff0b3 0%, #ecc163 30%, #c98f2e 52%, #e0ae4c 78%, #f6d77b 100%) !important;
+  border: 1px solid #7d5315;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 0 0 2px rgba(92, 15, 20, 0.5),
+    inset 0 -3px 0 rgba(125, 83, 21, 0.55),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.darbar-game [class*="from-amber-500"]:hover:not(:disabled),
+.darbar-game [class*="from-amber-400"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 2px rgba(92, 15, 20, 0.5),
+    0 0 22px rgba(246, 215, 123, 0.45),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Form controls ---------- */
+.darbar-game input[type="text"],
+.darbar-game select {
+  color: var(--ivory-cream);
+  background: linear-gradient(180deg, #120604 0%, #2a0d0a 100%) !important;
+  border-color: var(--gold-shadow) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.darbar-game input[type="text"]::placeholder {
+  color: var(--parchment-muted);
+  opacity: 0.65;
+}
+.darbar-game input[type="text"]:focus,
+.darbar-game select:focus {
+  outline: none;
+  border-color: var(--gold-highlight) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 0 0 2px rgba(246, 215, 123, 0.3);
+}
+.darbar-game select option {
+  background: #2a0d0a;
+}
+.darbar-game input[type="checkbox"] {
+  accent-color: var(--gold-primary);
+}
+
+/* Turn-timer track */
+.darbar-game .bg-amber-400 {
+  background-color: var(--gold-highlight);
+}
+.darbar-game [class*="h-1"][class*="bg-white/5"] {
+  background-color: rgba(46, 7, 10, 0.7) !important;
+}
+
+/* Keyboard focus stays visible on the darker velvet */
+.darbar-game button:focus-visible,
+.darbar-game a:focus-visible {
+  outline: 2px solid var(--gold-highlight);
+  outline-offset: 2px;
+}
+
+/* Status pills (e.g. "Waiting for … to reveal") in brass instead of sky blue */
+.darbar-game [class*="bg-sky-500"] {
+  background-color: rgba(46, 7, 10, 0.7) !important;
+}
+.darbar-game [class*="border-sky-400"] {
+  border-color: rgba(246, 215, 123, 0.5) !important;
+}
+.darbar-game .text-sky-300 {
+  color: var(--gold-highlight);
+}
+
+/* Royal Court seat cards are narrow: keep the small "Name" button and badges legible */
+.darbar-game .court-name-btn {
+  letter-spacing: 0.04em;
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.darbar-game .court-badge-on-gold {
+  background-color: #3a0a0e !important;
+  color: #fff0b3 !important;
+}

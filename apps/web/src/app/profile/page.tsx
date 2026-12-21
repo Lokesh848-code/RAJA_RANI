@@ -1,13 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Navbar } from "@/components/Navbar";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Crown, Trophy, Swords, Shield, KeyRound, Check, Copy, History } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Cookie, Copy, Crown, History, KeyRound, Shield, Swords, Trophy } from "lucide-react";
 import { copyToClipboard } from "@/lib/clipboard";
+import { DarbarShell, DarbarLoading } from "@/components/darbar/DarbarShell";
+import { PlayerAvatar } from "@/components/avatar/PlayerAvatar";
+import { AvatarPicker } from "@/components/avatar/AvatarPicker";
+import { RoyalCrest } from "@/components/darbar/RoyalCrest";
+import { RoyalCard } from "@/components/darbar/RoyalCard";
+import { RoyalButton } from "@/components/darbar/RoyalButton";
+import { CornerFlourish, TrumpetIcon, TurbanIcon } from "@/components/darbar/ornaments";
+import { useDarbarSound } from "@/components/darbar/useDarbarSound";
 
 export default function ProfilePage() {
-  const { user, stats, token } = useAuth();
+  const { user, stats, loading: authLoading, logout } = useAuth();
+  const router = useRouter();
+  const sound = useDarbarSound();
+
+  useEffect(() => {
+    if (!authLoading && !user) router.push("/login");
+  }, [authLoading, user, router]);
   const [copied, setCopied] = useState(false);
   const [matchHistory, setMatchHistory] = useState<any[]>([]);
 
@@ -18,17 +33,15 @@ export default function ProfilePage() {
   const [passErr, setPassErr] = useState("");
 
   useEffect(() => {
-    if (token) {
-      fetch("/api/matches/history", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+    if (user) {
+      fetch("/api/matches/history")
         .then((r) => r.json())
         .then((data) => {
           if (data.success) setMatchHistory(data.history);
         })
         .catch(console.error);
     }
-  }, [token]);
+  }, [user?.id]);
 
   const copyCode = async () => {
     if (!user) return;
@@ -45,10 +58,7 @@ export default function ProfilePage() {
     try {
       const res = await fetch("/api/players/change-password", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ oldPassword, newPassword }),
       });
       const data = await res.json();
@@ -62,149 +72,197 @@ export default function ProfilePage() {
     }
   };
 
-  if (!user) return null;
+  if (authLoading || !user) return <DarbarLoading />;
+
+  const tablets = [
+    { label: "Royal Rating", value: stats?.rating || 1200, Icon: Trophy },
+    { label: "Wins", value: stats?.wins || 0, Icon: Crown },
+    { label: "Matches Played", value: stats?.gamesPlayed || 0, Icon: Swords },
+    { label: "Total Points", value: (stats?.totalPoints || 0).toLocaleString(), Icon: Shield },
+  ];
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar />
+    <DarbarShell user={user} onLogout={() => logout()} sound={sound}>
+      <RoyalCrest compact title="Royal Chambers" ribbon="Your Title, Treasury & Seals" subline="Profile & Settings" />
 
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-8 space-y-8">
-        {/* Profile Card */}
-        <div className="royal-glass p-8 rounded-3xl border border-amber-500/30 flex flex-col md:flex-row items-center gap-6">
-          <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-amber-600 via-amber-400 to-yellow-200 flex items-center justify-center font-black text-2xl text-indigo-950 shadow-xl shadow-amber-500/30">
-            {user.username.slice(0, 2).toUpperCase()}
+      <div className="darbar-page">
+        {/* Noble's portrait */}
+        <section className="royal-card darbar-hero darbar-rise" style={{ ["--i" as string]: 1 }} aria-label="Your profile">
+          <CornerFlourish className="royal-card-corner royal-card-corner--tl" />
+          <CornerFlourish className="royal-card-corner royal-card-corner--tr" />
+          <CornerFlourish className="royal-card-corner royal-card-corner--bl" />
+          <CornerFlourish className="royal-card-corner royal-card-corner--br" />
+          <PlayerAvatar avatar={user.avatar} username={user.username} className="darbar-hero-avatar" />
+          <div className="darbar-hero-info">
+            <h2 className="royal-card-title darbar-hero-name">{user.username}</h2>
+            <p className="darbar-muted">{user.email}</p>
+            <button
+              type="button"
+              className="darbar-seal"
+              onClick={copyCode}
+              aria-label={`Player code ${user.playerCode}. Copy to clipboard`}
+            >
+              <span className="darbar-seal-label">Player Code</span>
+              <span className="darbar-seal-code">{user.playerCode}</span>
+              {copied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+            </button>
+            <span className="sr-only" aria-live="polite">
+              {copied ? "Player code copied" : ""}
+            </span>
           </div>
+        </section>
 
-          <div className="flex-1 text-center md:text-left">
-            <h1 className="font-royal text-2xl font-bold text-gold-gradient">{user.username}</h1>
-            <p className="text-xs text-slate-400 mt-0.5">{user.email}</p>
+        {/* Treasury tablets */}
+        <ul className="darbar-tablets" aria-label="Your statistics">
+          {tablets.map(({ label, value, Icon }, i) => (
+            <li key={label} className="darbar-tablet darbar-rise" style={{ ["--i" as string]: 2 + i * 0.5 }}>
+              <span className="royal-card-icon" aria-hidden="true">
+                <Icon className="w-5 h-5" />
+              </span>
+              <span className="darbar-tablet-value">{value}</span>
+              <span className="darbar-tablet-label">{label}</span>
+            </li>
+          ))}
+        </ul>
 
-            <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold">
-                <span>Player Code: {user.playerCode}</span>
-                <button onClick={copyCode} className="hover:text-amber-100 transition">
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-          </div>
+        <div id="portrait">
+          <RoyalCard
+            index={3}
+            icon={<TurbanIcon className="w-6 h-6" />}
+            title="Your Portrait"
+            subtitle="The face every court will see beside your name."
+            headingId="portrait-heading"
+          >
+            <AvatarPicker />
+          </RoyalCard>
         </div>
 
-        {/* Player Stats Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-5 rounded-2xl royal-glass border border-amber-500/30 text-center">
-            <Trophy className="w-5 h-5 text-amber-400 mx-auto mb-1" />
-            <div className="text-xs text-slate-400">Royal Rating</div>
-            <div className="font-mono text-xl font-black text-amber-300 mt-1">
-              {stats?.rating || 1200}
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl royal-glass border border-emerald-500/30 text-center">
-            <Crown className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
-            <div className="text-xs text-slate-400">Wins</div>
-            <div className="font-mono text-xl font-black text-emerald-400 mt-1">
-              {stats?.wins || 0}
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl royal-glass border border-indigo-500/30 text-center">
-            <Swords className="w-5 h-5 text-indigo-400 mx-auto mb-1" />
-            <div className="text-xs text-slate-400">Matches Played</div>
-            <div className="font-mono text-xl font-black text-indigo-300 mt-1">
-              {stats?.gamesPlayed || 0}
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl royal-glass border border-yellow-500/30 text-center">
-            <Shield className="w-5 h-5 text-yellow-400 mx-auto mb-1" />
-            <div className="text-xs text-slate-400">Total Points</div>
-            <div className="font-mono text-xl font-black text-amber-200 mt-1">
-              {(stats?.totalPoints || 0).toLocaleString()}
-            </div>
-          </div>
-        </div>
-
-        {/* Match History & Settings */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="darbar-page-grid darbar-page-grid--wide-left">
           {/* Match History */}
-          <div className="md:col-span-2 royal-glass p-6 rounded-3xl border border-amber-500/30">
-            <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-              <History className="w-5 h-5" />
-              Recent Battles
-            </h2>
-
+          <RoyalCard
+            index={4}
+            icon={<History className="w-6 h-6" />}
+            title="Recent Battles"
+            subtitle="Your latest courts and their spoils."
+            headingId="battles-heading"
+          >
             {matchHistory.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-8">No recorded matches yet.</p>
+              <div className="darbar-courts-empty">
+                <p>No recorded matches yet.</p>
+                <p className="darbar-muted">Your battles will be chronicled here.</p>
+              </div>
             ) : (
-              <div className="space-y-3">
+              <ul className="darbar-courts">
                 {matchHistory.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3.5 rounded-xl bg-slate-900/40 border border-slate-800 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-200">Room #{m.roomCode}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {new Date(m.playedAt).toLocaleDateString()}
+                  <li key={idx} className="darbar-court-row">
+                    <div className="darbar-court-info">
+                      <div className="darbar-court-name">
+                        <span>Court</span>
+                        <span className="darbar-court-code">{m.roomCode}</span>
                       </div>
+                      <div className="darbar-court-slots">{new Date(m.playedAt).toLocaleDateString()}</div>
                     </div>
-                    <div className="text-right">
-                      <div className="font-mono font-bold text-amber-300">{m.myScore} Pts</div>
-                      <div className="text-[10px] text-slate-400 uppercase">{m.status}</div>
+                    <div className="darbar-battle-score">
+                      <span className="darbar-table-points">{m.myScore} Pts</span>
+                      <span className="darbar-role-badge">{m.status}</span>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </div>
+          </RoyalCard>
 
-          {/* Change Password */}
-          <div className="royal-glass p-6 rounded-3xl border border-amber-500/30">
-            <h2 className="font-royal text-lg font-bold text-amber-300 flex items-center gap-2 mb-4">
-              <KeyRound className="w-5 h-5" />
-              Security
-            </h2>
+          <div className="darbar-page-col">
+            {/* Change Password */}
+            <RoyalCard
+              index={5}
+              icon={<KeyRound className="w-6 h-6" />}
+              title="Security"
+              subtitle="Change the key to your chambers."
+              headingId="security-heading"
+            >
+              {passMsg && (
+                <div className="darbar-alert darbar-alert--success darbar-alert--inline" role="status">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{passMsg}</span>
+                </div>
+              )}
+              {passErr && (
+                <div className="darbar-alert darbar-alert--inline" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{passErr}</span>
+                </div>
+              )}
 
-            {passMsg && <p className="text-xs text-emerald-400 mb-3">{passMsg}</p>}
-            {passErr && <p className="text-xs text-rose-400 mb-3">{passErr}</p>}
+              <form onSubmit={handlePasswordChange} className="darbar-form">
+                <div>
+                  <label htmlFor="old-password" className="darbar-label">
+                    Current Password
+                  </label>
+                  <input
+                    id="old-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={oldPassword}
+                    onChange={(e) => setOldPassword(e.target.value)}
+                    className="darbar-input darbar-input--text"
+                  />
+                </div>
 
-            <form onSubmit={handlePasswordChange} className="space-y-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Current Password</label>
+                <div>
+                  <label htmlFor="new-password" className="darbar-label">
+                    New Password
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="darbar-input darbar-input--text"
+                  />
+                </div>
+
+                <RoyalButton type="submit" variant="decree">
+                  Update Password
+                </RoyalButton>
+              </form>
+            </RoyalCard>
+
+            {/* Court settings */}
+            <RoyalCard
+              index={6}
+              icon={<TrumpetIcon className="w-6 h-6" muted={!sound.enabled} />}
+              title="Court Settings"
+              subtitle="How the palace greets you."
+              headingId="settings-heading"
+            >
+              <label htmlFor="royal-chimes" className="darbar-check darbar-check--row">
                 <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 text-xs text-white"
+                  id="royal-chimes"
+                  type="checkbox"
+                  checked={sound.enabled}
+                  onChange={() => {
+                    sound.toggle();
+                  }}
+                  className="sr-only"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">New Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700 text-xs text-white"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-amber-500/20 text-amber-300 font-bold text-xs border border-amber-500/30 hover:bg-amber-500/30 transition mt-2"
-              >
-                Update Password
-              </button>
-            </form>
+                <span className="darbar-check-box" aria-hidden="true" />
+                <span>
+                  Royal chimes
+                  <span className="darbar-muted darbar-check-hint">Soft bells on hover and click in the Darbar.</span>
+                </span>
+              </label>
+              <Link href="/cookies" className="darbar-profile-link" style={{ marginTop: 12 }}>
+                <Cookie className="w-4 h-4" aria-hidden="true" /> Cookie choices
+              </Link>
+            </RoyalCard>
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </DarbarShell>
   );
 }

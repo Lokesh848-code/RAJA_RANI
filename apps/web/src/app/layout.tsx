@@ -1,26 +1,31 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext";
+import { CookieNotice } from "@/components/site/CookieNotice";
+import { siteFontVars } from "@/components/darbar/fonts";
+
+const description =
+  "The South Indian paper-chit game of hidden royals, played live with 5 to 7 friends or AI players. Hunt the court, swap chits and claim the crown.";
+const host = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
 
 export const metadata: Metadata = {
-  title: "Raja Rani Online — Royal Multiplayer Paper-Chit Game",
-  description:
-    "Play the traditional South Indian Raja Rani paper chit game online with friends. Bluff, accuse, and claim the royal crown in live multiplayer matches.",
-  icons: {
-    icon: "/favicon.ico",
-  },
+  metadataBase: new URL(host || "http://localhost:3000"),
+  title: { default: "Raja Rani Online", template: "%s · Raja Rani Online" },
+  description,
+  openGraph: { type: "website", siteName: "Raja Rani Online", title: "Raja Rani Online", description },
+  twitter: { card: "summary_large_image" },
 };
 
-import { AuthProvider } from "@/context/AuthContext";
+export const viewport: Viewport = { themeColor: "#2e070a", viewportFit: "cover" };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-[#090a1a] text-slate-100 antialiased selection:bg-amber-500 selection:text-black">
-        <AuthProvider>{children}</AuthProvider>
+    <html lang="en" className={siteFontVars}>
+      <body className="antialiased">
+        <AuthProvider>
+          {children}
+          <CookieNotice />
+        </AuthProvider>
       </body>
     </html>
   );

@@ -19,7 +19,7 @@ describe("Socket.IO Multiplayer E2E Game Flow Test", () => {
     // Spin up isolated test server
     httpServer = createServer();
     ioServer = new Server(httpServer);
-    setupSocketGateway(ioServer as any);
+    setupSocketGateway(ioServer as any, { kulukkalMs: 300, roundReviewMs: 300, turnMs: 0 });
 
     await new Promise<void>((resolve) => {
       httpServer.listen(0, () => {
@@ -120,65 +120,60 @@ describe("Socket.IO Multiplayer E2E Game Flow Test", () => {
 
     // Verify roles distributed match 5-player role set
     const assignedRoles = Object.values(chitsReceived).map((c) => c.role);
-    expect(assignedRoles).toContain("RAJA");
-    expect(assignedRoles).toContain("POLICE");
-    expect(assignedRoles).toContain("THIRUDAN");
-    expect(assignedRoles).toContain("RANI");
-    expect(assignedRoles).toContain("MANTHIRI");
+    expect(assignedRoles.sort()).toEqual(["CHOR", "MANTRI", "RAJA", "RANI", "SIPAHI"]);
 
-    // 6. Identify King player and reveal
-    const kingUserId = Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === "RAJA")!;
-    const raniUserId = Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === "RANI")!;
-    const thiefUserId = Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === "THIRUDAN")!;
-    const kingSocket = users.find((u) => u.id === kingUserId)!.socket!;
+    // 6. Only the Raja may reveal
+    const idOf = (role: string) => Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === role)!;
+    const socketOf = (uid: string) => users.find((u) => u.id === uid)!.socket!;
+    const kingUserId = idOf("RAJA");
+    const raniUserId = idOf("RANI");
+    const mantriUserId = idOf("MANTRI");
+    const sipahiUserId = idOf("SIPAHI");
+    const chorUserId = idOf("CHOR");
 
-    kingSocket.emit("game:reveal-king");
-    await new Promise((r) => setTimeout(r, 600));
+    let latest: any = null;
+    users[0].socket!.on("room:state", (s: any) => (latest = s));
 
-    // Test Card Swap: King guesses Thief instead of Rani!
-    let cardSwapReceived: any = null;
-    kingSocket.on("game:card-swapped", (swap: any) => {
-      cardSwapReceived = swap;
-    });
+    const raniErrors: string[] = [];
+    socketOf(raniUserId).on("error:message", (e: any) => raniErrors.push(e.message));
+    socketOf(raniUserId).emit("game:reveal-royal");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(raniErrors.length).toBe(1);
 
-    kingSocket.emit("game:make-guess", thiefUserId);
-    await new Promise((r) => setTimeout(r, 600));
+    socketOf(kingUserId).emit("game:reveal-royal");
+    await new Promise((r) => setTimeout(r, 400));
+    expect(latest.state).toBe("GUESSING_PHASE");
+    expect(latest.currentGuesserId).toBe(kingUserId);
+    expect(latest.currentTargetRole).toBe("RANI");
 
-    // Verify card swapped!
-    expect(cardSwapReceived).toBeDefined();
-    expect(cardSwapReceived.newRole).toBe("RAJA");
+    // 7. Wrong guess: the Raja names the Sipahi, and their chits are swapped
+    socketOf(kingUserId).emit("game:make-guess", sipahiUserId);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(latest.currentGuesserId).toBe(sipahiUserId);
+    expect(latest.currentTargetRole).toBe("RANI");
+    expect(chitsReceived[sipahiUserId].role).toBe("RAJA");
+    expect(chitsReceived[kingUserId].role).toBe("SIPAHI");
 
-    // Thief is now the new Raja!
-    const newKingUserId = thiefUserId;
-    const newKingSocket = users.find((u) => u.id === newKingUserId)!.socket!;
-
-    // New Raja now guesses Rani correctly!
-    newKingSocket.emit("game:make-guess", raniUserId);
-    await new Promise((r) => setTimeout(r, 600));
-
-    // Rani is now the guesser looking for Manthiri!
-    const manthiriUserId = Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === "MANTHIRI")!;
-    const raniSocket = users.find((u) => u.id === raniUserId)!.socket!;
-    raniSocket.emit("game:make-guess", manthiriUserId);
-    await new Promise((r) => setTimeout(r, 600));
-
-    // Manthiri guesses Police!
-    const policeUserId = Object.keys(chitsReceived).find((uid) => chitsReceived[uid].role === "POLICE")!;
-    const manthiriSocket = users.find((u) => u.id === manthiriUserId)!.socket!;
-    manthiriSocket.emit("game:make-guess", policeUserId);
-    await new Promise((r) => setTimeout(r, 600));
-
-    // Police guesses former Raja (who now holds Thirudan chit after the swap!)
+    // 8. The new Raja finds the Rani; the Rani finds the Mantri; the Mantri the Sipahi (old Raja)
     let roundResultReceived: any = null;
-    const policeSocket = users.find((u) => u.id === policeUserId)!.socket!;
-    policeSocket.on("game:round-ended", (res: any) => {
-      roundResultReceived = res;
-    });
-
-    policeSocket.emit("game:make-guess", kingUserId);
+    socketOf(kingUserId).on("game:round-ended", (res: any) => (roundResultReceived = res));
+    socketOf(sipahiUserId).emit("game:make-guess", raniUserId);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(latest.currentGuesserId).toBe(raniUserId);
+    expect(latest.currentTargetRole).toBe("MANTRI");
+    socketOf(raniUserId).emit("game:make-guess", mantriUserId);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(latest.currentTargetRole).toBe("SIPAHI");
+    socketOf(mantriUserId).emit("game:make-guess", kingUserId);
     await new Promise((r) => setTimeout(r, 1000));
 
+    // Only the Chor was left: the Sipahi catches him and the round is scored
     expect(roundResultReceived).toBeDefined();
-    expect(roundResultReceived.isCorrect).toBe(true);
+    expect(roundResultReceived.chorId).toBe(chorUserId);
+    expect(roundResultReceived.scores[sipahiUserId]).toBe(1000);
+    expect(roundResultReceived.scores[raniUserId]).toBe(900);
+    expect(roundResultReceived.scores[mantriUserId]).toBe(800);
+    expect(roundResultReceived.scores[kingUserId]).toBe(500);
+    expect(roundResultReceived.scores[chorUserId]).toBe(0);
   }, 20000);
 });

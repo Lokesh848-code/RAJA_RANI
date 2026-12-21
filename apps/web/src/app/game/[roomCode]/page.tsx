@@ -1,132 +1,257 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useSocket } from "@/hooks/useSocket";
-import { Navbar } from "@/components/Navbar";
+import { DarbarLoading } from "@/components/darbar/DarbarShell";
+import { darbarFontVars } from "@/components/darbar/fonts";
+import { CourtHall, useHallMode } from "@/components/hall/CourtHall";
+import { RoundScroll } from "@/components/hall/RoundScroll";
+import { SwapNotice, swapOf, type ChitSwap } from "@/components/hall/SwapNotice";
+import { Coronation, rankPlayers } from "@/components/hall/Coronation";
+import "./darbar-game.css";
+import "@/components/hall/hall.css";
 import {
   RoomStateView,
   PrivateChitData,
-  PublicPlayerInfo,
   GameRole,
   DEFAULT_ROLE_CONFIGS,
 } from "@raja-rani/shared";
 import { copyToClipboard } from "@/lib/clipboard";
 import { OrigamiChit3D } from "@/components/game/OrigamiChit3D";
-import { BrassBowlToss3D } from "@/components/game/BrassBowlToss3D";
-import { CardSwapModal3D } from "@/components/game/CardSwapModal3D";
-import { RoyalCourt3D } from "@/components/game/RoyalCourt3D";
+import { PlayerAvatar, avatarOf } from "@/components/avatar/PlayerAvatar";
+import { AvatarPicker } from "@/components/avatar/AvatarPicker";
+import { BotCrest } from "@/components/bots/BotCrest";
+import { WaitingRoomBots } from "@/components/bots/WaitingRoomBots";
 import { RoleClimaxOverlay3D, ClimaxType } from "@/components/game/RoleClimaxOverlay3D";
-import { VictoryCoinShower3D } from "@/components/game/VictoryCoinShower3D";
 import { sounds } from "@/lib/soundEffects";
-import {
-  Crown,
-  Shield,
-  Eye,
-  CheckCircle2,
-  Clock,
-  Send,
-  MessageSquare,
-  Sparkles,
-  Trophy,
-  Loader2,
-  AlertCircle,
-  Copy,
-  Check,
-  RefreshCw,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import type { KulukkalShuffle3DProps } from "@/components/game/KulukkalShuffle3D";
+
+// three.js is only loaded in the browser, and only once a game is running
+const KulukkalShuffle3D = dynamic<KulukkalShuffle3DProps>(
+  () => import("@/components/game/KulukkalShuffle3D"),
+  { ssr: false }
+);
+
+const PHASE_LABELS: Record<string, string> = {
+  LOBBY: "Lobby",
+  STARTING: "Starting",
+  SHUFFLING: "Kulukkal",
+  CHIT_PICKING: "Royal Reveal",
+  GUESSING_PHASE: "Royal Hunt",
+  ROUND_RESULTS: "Results",
+  MATCH_FINISHED: "Finished",
+};
+
+const formatTime = (ts: string) => {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? ts : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
+import { Bot, Check, Copy, Crown, LogOut, MessageSquare, Send, Trophy, Volume2, VolumeX, X } from "lucide-react";
 
 export default function GameScreen() {
   const { roomCode } = useParams<{ roomCode: string }>();
-  const { user, token } = useAuth();
+  const { user } = useAuth();
+  const hallMode = useHallMode();
   const { socket, connected } = useSocket();
   const router = useRouter();
 
   const [roomState, setRoomState] = useState<RoomStateView | null>(null);
   const [myChit, setMyChit] = useState<PrivateChitData | null>(null);
-  const [messages, setMessages] = useState<Array<{ username: string; message: string; timestamp: string }>>([]);
+  const [messages, setMessages] = useState<Array<{ userId: string; username: string; message: string; timestamp: string }>>([]);
   const [chatInput, setChatInput] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [copied, setCopied] = useState(false);
   const [isChitFlipped, setIsChitFlipped] = useState(false);
 
   // 3D Animation States
-  const [showBowlToss, setShowBowlToss] = useState(false);
-  const [lastTossedRound, setLastTossedRound] = useState<number | null>(null);
-  const [activeSwap, setActiveSwap] = useState<{
-    player1Name: string;
-    player2Name: string;
-    newRole: GameRole;
-    text: string;
-  } | null>(null);
+  const [activeKulukkal, setActiveKulukkal] = useState<Omit<KulukkalShuffle3DProps, "onDone" | "myUserId" | "mode"> | null>(null);
+  const lastKulukkalRound = useRef<string | null>(null);
+  const lastClimaxRound = useRef<number | null>(null);
+  const errorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [turnDeadline, setTurnDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [climaxType, setClimaxType] = useState<ClimaxType>(null);
-  const [climaxPlayer, setClimaxPlayer] = useState<string>("");
+  const myChitRole = useRef<GameRole | null>(null);
+  /** Words hanging over each speaker's head, by user id. */
+  const [speech, setSpeech] = useState<Record<string, string>>({});
+  const speechTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const [swapNotice, setSwapNotice] = useState<string | null>(null);
+  const [chitSwap, setChitSwap] = useState<ChitSwap | null>(null);
+  /** The last wrong guess announced; undefined until the first room state arrives. */
+  const lastSwapKey = useRef<string | null | undefined>(undefined);
+  const [climaxAvatar, setClimaxAvatar] = useState<string>();
+  const [climaxMessage, setClimaxMessage] = useState<string | undefined>(undefined);
   const [isMuted, setIsMuted] = useState(false);
+  const [chitOpen, setChitOpen] = useState(false);
+  const [drawer, setDrawer] = useState<"standings" | "chat" | "bots" | "portrait" | null>(null);
+  const [unread, setUnread] = useState(false);
+  const chatEnd = useRef<HTMLLIElement>(null);
+  const drawerRef = useRef(drawer);
+  drawerRef.current = drawer;
 
-  // Auto trigger Kulukkal Bowl on every new round
+  // Kulukkal: a synced 3D shuffle plays before every round
   useEffect(() => {
-    if (roomState?.state === "CHIT_PICKING" && roomState.currentRound !== lastTossedRound) {
-      setShowBowlToss(true);
-      setLastTossedRound(roomState.currentRound);
-    }
-  }, [roomState?.state, roomState?.currentRound, lastTossedRound]);
-
-  // Round results climax hook
-  useEffect(() => {
-    if (roomState?.state === "ROUND_RESULTS") {
-      if (roomState.lastGuessCorrect) {
-        setClimaxType("THIEF_CAPTURED");
-        const thief = roomState.players.find((p) => p.revealedRole === "THIRUDAN");
-        setClimaxPlayer(thief?.username || "Thirudan");
-      } else {
-        setClimaxType("THIEF_ESCAPED");
+    if (!roomState) return;
+    if (roomState.state === "SHUFFLING" && roomState.kulukkal) {
+      const key = `${roomState.kulukkal.round}:${roomState.kulukkal.seed}`;
+      if (lastKulukkalRound.current !== key) {
+        lastKulukkalRound.current = key;
+        // Previous round's chit is back in the bowl
+        setMyChit(null);
+        myChitRole.current = null;
+        setSwapNotice(null);
+        setIsChitFlipped(false);
+        setChitOpen(false);
+        setClimaxType(null);
+        setActiveKulukkal({
+          round: roomState.kulukkal.round,
+          seed: roomState.kulukkal.seed,
+          durationMs: roomState.kulukkal.durationMs,
+          remainingMs: roomState.kulukkal.remainingMs,
+          seats: roomState.players.map((p) => ({ userId: p.userId, username: p.username })),
+          courtSize: roomState.maxPlayers,
+        });
       }
+    } else if (roomState.state === "LOBBY" || roomState.state === "MATCH_FINISHED") {
+      setActiveKulukkal(null);
     }
-  }, [roomState?.state, roomState?.lastGuessCorrect]);
+  }, [roomState]);
+
+  // Round results climax: once per round
+  useEffect(() => {
+    if (roomState?.state !== "ROUND_RESULTS" || lastClimaxRound.current === roomState.currentRound) return;
+    lastClimaxRound.current = roomState.currentRound;
+    setChitOpen(false);
+    const chor = roomState.players.find((p) => p.userId === roomState.chorPlayerId);
+    const catcher = roomState.players.find((p) => p.userId === roomState.mantriPlayerId);
+    setClimaxAvatar(chor && avatarOf(chor));
+    setClimaxMessage(`${catcher?.username ?? "The court"} found the Chor! ${chor?.username ?? "The thief"} is under arrest!`);
+    setClimaxType("THIEF_CAPTURED");
+  }, [roomState]);
+
+  useEffect(() => {
+    if (!swapNotice) return;
+    const id = setTimeout(() => setSwapNotice(null), 6000);
+    return () => clearTimeout(id);
+  }, [swapNotice]);
+
+  // A wrong guess by anyone: tell the whole court who swapped chits
+  useEffect(() => {
+    if (!roomState) return;
+    const swap = swapOf(roomState);
+    const joining = lastSwapKey.current === undefined;
+    if (roomState.state !== "GUESSING_PHASE") {
+      lastSwapKey.current = null;
+      setChitSwap(null);
+      return;
+    }
+    if (!swap || swap.key === lastSwapKey.current) {
+      lastSwapKey.current ??= null;
+      return;
+    }
+    lastSwapKey.current = swap.key;
+    // Someone returning mid-round should not see an old swap replayed
+    if (!joining) setChitSwap(swap);
+  }, [roomState]);
+
+  const shownSwap = activeKulukkal ? null : chitSwap;
+  useEffect(() => {
+    if (!shownSwap) return;
+    sounds.playCardSwap();
+    const id = setTimeout(() => setChitSwap(null), 5800);
+    return () => clearTimeout(id);
+  }, [shownSwap]);
+
+  // Keep the newest whisper in view
+  useEffect(() => {
+    if (drawer === "chat") chatEnd.current?.scrollIntoView({ block: "end" });
+  }, [messages, drawer]);
+
+  // Turn countdown
+  useEffect(() => {
+    if (!turnDeadline) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [turnDeadline]);
+
+  // Esc closes whatever is open on top of the hall
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setChitOpen(false);
+      setDrawer(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const closeKulukkal = useCallback(() => setActiveKulukkal(null), []);
+  const closeClimax = useCallback(() => setClimaxType(null), []);
+
+  const showError = useCallback((message: string) => {
+    setErrorMsg(message);
+    if (errorTimer.current) clearTimeout(errorTimer.current);
+    errorTimer.current = setTimeout(() => setErrorMsg(""), 4000);
+  }, []);
 
   useEffect(() => {
     if (!socket || !roomCode || !user) return;
 
-    socket.emit("room:join", roomCode.toUpperCase());
+    const join = () => socket.emit("room:join", roomCode.toUpperCase());
+    join();
+    // Re-enter the court automatically after a network drop
+    socket.on("connect", join);
 
     socket.on("room:state", (state) => {
       setRoomState(state);
+      setTurnDeadline(state.turnEndsInMs !== undefined ? Date.now() + state.turnEndsInMs : null);
+    });
+
+    socket.on("room:left", () => {
+      router.push("/lobby");
     });
 
     socket.on("game:chit-assigned", (chit) => {
+      // A different chit mid-round means a wrong guess swapped it
+      if (myChitRole.current && myChitRole.current !== chit.role) {
+        setSwapNotice(`Your chit was swapped! You now hold the ${DEFAULT_ROLE_CONFIGS[chit.role].name}.`);
+        setIsChitFlipped(false);
+        setChitOpen(false);
+      }
+      myChitRole.current = chit.role;
       setMyChit(chit);
-    });
-
-    socket.on("game:card-swapped", (swap: any) => {
-      setIsChitFlipped(true);
-      setActiveSwap({
-        player1Name: swap.player1Name,
-        player2Name: swap.player2Name,
-        newRole: swap.newRole,
-        text: swap.text || swap.message || "Cards have been swapped!",
-      });
     });
 
     socket.on("room:chat", (msg) => {
       setMessages((prev) => [...prev.slice(-30), msg]);
+      if (drawerRef.current !== "chat") setUnread(true);
+      // Newest last: phones only have room for one speaker at a time
+      setSpeech(({ [msg.userId]: _before, ...rest }) => ({ ...rest, [msg.userId]: msg.message }));
+      clearTimeout(speechTimers.current[msg.userId]);
+      speechTimers.current[msg.userId] = setTimeout(
+        () => setSpeech(({ [msg.userId]: _said, ...rest }) => rest),
+        3500 + Math.min(3500, msg.message.length * 45)
+      );
     });
 
     socket.on("error:message", (err) => {
-      setErrorMsg(err.message);
-      setTimeout(() => setErrorMsg(""), 4000);
+      showError(err.message);
     });
 
+    const timers = speechTimers.current;
     return () => {
+      Object.values(timers).forEach(clearTimeout);
+      socket.off("connect", join);
+      socket.off("room:left");
       socket.off("room:state");
       socket.off("game:chit-assigned");
-      socket.off("game:card-swapped");
       socket.off("room:chat");
       socket.off("error:message");
     };
-  }, [socket, roomCode, user]);
+  }, [socket, roomCode, user, router, showError]);
 
   const copyRoomCode = async () => {
     if (!roomState) return;
@@ -143,10 +268,12 @@ export default function GameScreen() {
     socket?.emit("room:start-game");
   };
 
-  const handleRevealKing = () => {
+  const handleRevealRoyal = () => {
+    const roleName = myChit ? DEFAULT_ROLE_CONFIGS[myChit.role].name : "Royal";
     setClimaxType("CROWN_DESCEND");
-    setClimaxPlayer(user?.username || "Raja");
-    socket?.emit("game:reveal-king");
+    setClimaxAvatar(user ? avatarOf(user) : undefined);
+    setClimaxMessage(`${user?.username ?? "A royal"} reveals as the ${roleName}!`);
+    socket?.emit("game:reveal-royal");
   };
 
   const handleToggleMute = () => {
@@ -169,407 +296,319 @@ export default function GameScreen() {
     socket?.emit("game:rematch-request");
   };
 
+  const handleLeave = () => {
+    if (roomState && roomState.state !== "LOBBY" && roomState.state !== "MATCH_FINISHED") {
+      if (!window.confirm("Leave the match? The court will play your turns until you return.")) return;
+    }
+    socket?.emit("room:leave");
+    router.push("/lobby");
+  };
+
   if (!roomState) {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Navbar />
-        <div className="flex-1 flex flex-col items-center justify-center p-4">
-          <Loader2 className="w-10 h-10 text-amber-400 animate-spin mb-4" />
-          <p className="text-amber-200 font-royal text-lg">Entering Court #{roomCode}...</p>
-        </div>
-      </div>
-    );
+    return <DarbarLoading text={`Entering Court #${roomCode}…`} />;
   }
 
   const isHost = roomState.hostId === user?.id;
-  const isMeKing = myChit?.role === "RAJA";
-  const isMyTurnToGuess =
-    (roomState.state === "GUESSING_PHASE" || roomState.state === "POLICE_GUESSING") &&
-    roomState.currentGuesserId === user?.id;
+  const isMyTurnToReveal = roomState.state === "CHIT_PICKING" && roomState.currentGuesserId === user?.id;
+  const isMyTurnToGuess = roomState.state === "GUESSING_PHASE" && roomState.currentGuesserId === user?.id;
+  const roleName = (role?: GameRole) => (role ? DEFAULT_ROLE_CONFIGS[role].name : "");
   const currentGuesserPlayer = roomState.players.find((p) => p.userId === roomState.currentGuesserId);
-  const kingPlayer = roomState.players.find((p) => p.userId === roomState.kingPlayerId);
+  const turnSecondsLeft =
+    turnDeadline !== null ? Math.max(0, Math.ceil((turnDeadline - now) / 1000)) : null;
+  const me = roomState.players.find((p) => p.userId === user?.id);
+  const inLobby = roomState.state === "LOBBY";
+  const seatsLeft = roomState.maxPlayers - roomState.players.length;
+  const finished = roomState.state === "MATCH_FINISHED";
+
+  const openChit = () => {
+    sounds.playWaxCrack();
+    sounds.playPaperRustle();
+    setIsChitFlipped(true);
+    setChitOpen(true);
+  };
+  const toggleDrawer = (which: "standings" | "chat" | "bots" | "portrait") => {
+    if (which === "chat") setUnread(false);
+    setDrawer((d) => (d === which ? null : which));
+  };
+
+  const guide = () => {
+    if (swapNotice) return <strong>{swapNotice}</strong>;
+    if (inLobby) {
+      if (seatsLeft > 0) {
+        return (
+          <>
+            {seatsLeft} seat{seatsLeft === 1 ? "" : "s"} still empty. Share the code <strong>{roomState.roomCode}</strong>
+            {isHost ? ", or seat AI bots." : "."}
+          </>
+        );
+      }
+      return isHost ? "The court is full. Begin when you are ready." : "The court is full. The host will begin the match.";
+    }
+    if (!myChit) return "The chits are on their way to every seat…";
+    const target = <strong>{roleName(roomState.currentTargetRole)}</strong>;
+    if (isMyTurnToReveal) return <>You are the {roleName(myChit.role)}. Reveal yourself to the court.</>;
+    if (roomState.state === "CHIT_PICKING") return "Waiting for the Raja to reveal himself.";
+    if (isMyTurnToGuess) return <>Find the {target}: name one of the glowing players. A wrong guess swaps your chits.</>;
+    if (roomState.state === "GUESSING_PHASE") {
+      return (
+        <>
+          {currentGuesserPlayer?.username} the {roleName(roomState.currentGuesserRole)} is hunting the {target}.
+          {myChit.role === roomState.currentTargetRole && " That's you. Stay calm…"}
+        </>
+      );
+    }
+    return "The round is settled.";
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090a1a]">
-      <Navbar />
+    <div className={`darbar darbar-game hall ${darbarFontVars}`}>
+      <CourtHall
+        room={roomState}
+        mode={hallMode}
+        myUserId={user?.id}
+        isMyTurnToGuess={isMyTurnToGuess}
+        onAccuse={handleMakeGuess}
+        onSeatBot={inLobby && isHost ? () => socket?.emit("room:add-bot", { difficulty: "MEDIUM" }) : undefined}
+        onStandIn={isHost ? (id) => socket?.emit("room:replace-with-bot", id) : undefined}
+        focusTable={!!activeKulukkal}
+        swap={shownSwap}
+        speech={speech}
+      >
+        {/* The brass bowl stands on the painted table, in front of the far sofas */}
+        {activeKulukkal && (
+          <KulukkalShuffle3D
+            key={`${activeKulukkal.round}:${activeKulukkal.seed}`}
+            {...activeKulukkal}
+            mode={hallMode}
+            myUserId={user?.id}
+            onDone={closeKulukkal}
+          />
+        )}
+      </CourtHall>
 
-      <main className="flex-1 max-w-7xl mx-auto w-full p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Left & Center: Game Area (3 Cols) */}
-        <div className="lg:col-span-3 flex flex-col gap-6">
-          {/* Room Header Banner */}
-          <div className="royal-glass p-4 rounded-2xl border border-amber-500/30 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="font-royal text-lg font-bold text-gold-gradient">
-                Chamber: {roomState.roomCode}
-              </span>
-              <button
-                onClick={copyRoomCode}
-                className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs flex items-center gap-1 transition"
-                title="Copy Room Code"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span className="font-mono">{copied ? "Copied" : "Copy"}</span>
-              </button>
+      {shownSwap && (
+        <SwapNotice key={shownSwap.key} swap={shownSwap} room={roomState} myUserId={user?.id} myRole={myChit?.role} />
+      )}
 
-              <button
-                onClick={handleToggleMute}
-                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-amber-300 text-xs flex items-center gap-1 transition"
-                title={isMuted ? "Unmute Sound" : "Mute Sound"}
-              >
-                {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-400" />}
-                <span className="hidden sm:inline text-[11px]">{isMuted ? "Muted" : "Sound"}</span>
-              </button>
-            </div>
+      <div className="hall-top">
+        <button type="button" className="hall-panel hall-code" onClick={copyRoomCode} title="Copy room code">
+          <span>Room code</span>
+          <b>{roomState.roomCode}</b>
+          {copied ? <Check aria-label="Copied" /> : <Copy aria-label="Copy" />}
+        </button>
 
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="text-slate-400">
-                Round <span className="text-amber-300">{roomState.currentRound}</span> / {roomState.totalRounds}
-              </span>
-              <span className="text-slate-400">
-                Phase: <span className="text-amber-400 uppercase tracking-wider">{roomState.state.replace("_", " ")}</span>
-              </span>
-            </div>
-          </div>
+        <div className="hall-panel hall-banner">
+          <h1>
+            {inLobby
+              ? "The court assembles"
+              : `Round ${roomState.currentRound} of ${roomState.totalRounds}: ${PHASE_LABELS[roomState.state] ?? roomState.state}`}
+          </h1>
+          <p aria-live="polite">
+            {activeKulukkal
+              ? "The chits are shaken before every round."
+              : roomState.lastAnnouncement ||
+                `${roomState.players.length} of ${roomState.maxPlayers} members have taken their seats.`}
+          </p>
+        </div>
 
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
+        <div className="hall-panel hall-tools">
+          {turnSecondsLeft !== null && !activeKulukkal && (
+            <span className={`hall-timer ${turnSecondsLeft <= 5 ? "is-low" : ""}`} title="Time left for this turn">
+              {turnSecondsLeft}s
+            </span>
           )}
-
-          {/* MAIN STAGE BY GAME STATE */}
-          {roomState.state === "LOBBY" && (
-            <div className="royal-glass p-8 rounded-3xl border border-amber-500/30 text-center">
-              <h2 className="font-royal text-2xl font-bold text-amber-300 mb-2">
-                Awaiting Royal Assembly
-              </h2>
-              <p className="text-slate-400 text-xs mb-6 max-w-md mx-auto">
-                Need {roomState.maxPlayers} players to begin. Share the code #{roomState.roomCode} with friends.
-              </p>
-
-              {/* Player Slots */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
-                {Array.from({ length: roomState.maxPlayers }).map((_, idx) => {
-                  const p = roomState.players[idx];
-                  return (
-                    <div
-                      key={idx}
-                      className={`p-4 rounded-2xl border flex flex-col items-center gap-2 transition ${
-                        p
-                          ? "bg-indigo-950/40 border-amber-500/30 text-slate-200"
-                          : "border-dashed border-slate-700/60 bg-transparent text-slate-600"
-                      }`}
-                    >
-                      <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center font-bold text-base text-amber-300">
-                        {p ? p.username.slice(0, 2).toUpperCase() : "?"}
-                      </div>
-                      <div className="text-xs font-bold truncate max-w-[100px]">
-                        {p ? p.username : "Empty Seat"}
-                      </div>
-                      {p && (
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                            p.isHost
-                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                              : p.isReady
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-slate-700/40 text-slate-400"
-                          }`}
-                        >
-                          {p.isHost ? "Host" : p.isReady ? "Ready" : "Not Ready"}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Controls */}
-              <div className="flex justify-center gap-4">
-                {!isHost && (
-                  <button
-                    onClick={handleToggleReady}
-                    className="px-6 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-sm font-bold transition"
-                  >
-                    {roomState.players.find((p) => p.userId === user?.id)?.isReady ? "Unready" : "Ready Up"}
-                  </button>
-                )}
-
-                {isHost && (
-                  <button
-                    onClick={handleStartGame}
-                    disabled={roomState.players.length < roomState.maxPlayers}
-                    className="px-8 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-extrabold text-sm shadow-xl shadow-amber-500/20 transition disabled:opacity-40"
-                  >
-                    Start Royal Match ({roomState.players.length}/{roomState.maxPlayers})
-                  </button>
-                )}
-              </div>
-            </div>
+          {inLobby && me && (
+            <button
+              type="button"
+              onClick={() => toggleDrawer("portrait")}
+              aria-expanded={drawer === "portrait"}
+              title="Your portrait"
+              aria-label="Your portrait"
+            >
+              <PlayerAvatar avatar={me.avatar} username={me.username} className="hall-face hall-face--tool" />
+            </button>
           )}
+          {inLobby && isHost && (
+            <button type="button" onClick={() => toggleDrawer("bots")} aria-expanded={drawer === "bots"} title="AI bots" aria-label="AI bots">
+              <Bot />
+            </button>
+          )}
+          <button type="button" onClick={() => toggleDrawer("standings")} aria-expanded={drawer === "standings"} title="Standings" aria-label="Standings">
+            <Trophy />
+          </button>
+          <button
+            type="button"
+            className={unread ? "hall-dot" : ""}
+            onClick={() => toggleDrawer("chat")}
+            aria-expanded={drawer === "chat"}
+            title="Court whispers"
+            aria-label={unread ? "Court whispers, new messages" : "Court whispers"}
+          >
+            <MessageSquare />
+          </button>
+          <button type="button" onClick={handleToggleMute} title={isMuted ? "Turn sound on" : "Mute sound"} aria-label={isMuted ? "Turn sound on" : "Mute sound"}>
+            {isMuted ? <VolumeX /> : <Volume2 />}
+          </button>
+          <button type="button" onClick={handleLeave} title="Leave room" aria-label="Leave room">
+            <LogOut />
+          </button>
+        </div>
+      </div>
 
-          {/* ACTIVE PLAYING: CHIT PICKING & REVEAL */}
-          {roomState.state !== "LOBBY" && (
-            <div className="space-y-6">
-              {/* My Secret 3D Origami Paper Chit */}
-              <div className="royal-glass p-6 rounded-3xl border border-amber-500/40 relative overflow-hidden">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-amber-400" />
-                    <h3 className="font-royal text-lg font-bold text-amber-300">
-                      Your Royal Chit (3D Origami)
-                    </h3>
-                  </div>
-                  <span className="text-[11px] text-amber-300/80 font-mono hidden sm:inline">
-                    Tilt device / cursor to shimmer
-                  </span>
-                </div>
+      {(errorMsg || !connected) && (
+        <div className="hall-panel hall-notice" role="alert">
+          {errorMsg || "Connection lost. Reconnecting to the court…"}
+        </div>
+      )}
 
-                {myChit ? (
-                  <div className="flex flex-col md:flex-row items-center gap-6">
-                    {/* 3D Tri-Fold Origami Paper Chit Component */}
-                    <div className="w-full max-w-sm">
-                      <OrigamiChit3D
-                        chit={myChit}
-                        isUnfolded={isChitFlipped}
-                        onToggleUnfold={() => setIsChitFlipped(!isChitFlipped)}
-                      />
-                    </div>
-
-                    <div className="flex-1 space-y-3 text-xs text-slate-300">
-                      <p className="bg-indigo-950/60 p-3 rounded-xl border border-amber-500/20">
-                        <strong className="text-amber-300">Phase:</strong>{" "}
-                        {roomState.state === "CHIT_PICKING" && "Waiting for Raja to reveal."}
-                        {roomState.state === "GUESSING_PHASE" && (
-                          <span>
-                            {currentGuesserPlayer?.username} is searching for the{" "}
-                            <span className="text-amber-300 font-bold uppercase">{roomState.currentTargetRole}</span>!
-                          </span>
-                        )}
-                        {roomState.state === "ROUND_RESULTS" && "Round resolved! Viewing results."}
-                      </p>
-
-                      {/* King Action Button */}
-                      {roomState.state === "CHIT_PICKING" && isMeKing && (
-                        <div className="pt-1">
-                          <button
-                            onClick={handleRevealKing}
-                            className="w-full sm:w-auto px-7 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 hover:from-amber-400 hover:to-yellow-200 text-indigo-950 font-black text-xs uppercase tracking-wider shadow-xl shadow-amber-500/30 transition-transform active:scale-95 animate-bounce"
-                          >
-                            Crown Reveal: "I am Raja! Find Rani!"
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-6 text-center text-xs text-slate-500">
-                    Distributing paper chits...
-                  </div>
-                )}
-              </div>
-
-              {/* Card Swap Alert Banner */}
-              {roomState.lastSwap && (
-                <div className="p-4 rounded-2xl bg-amber-500/20 border-2 border-amber-400 text-amber-200 text-xs sm:text-sm font-bold flex items-center gap-3 animate-pulse shadow-lg shadow-amber-500/20">
-                  <div className="w-9 h-9 rounded-xl bg-amber-500/30 flex items-center justify-center shrink-0">
-                    <RefreshCw className="w-5 h-5 text-amber-300 animate-spin" />
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-widest text-amber-300 font-black">
-                      🔄 Card Swapped!
-                    </div>
-                    <div className="text-xs sm:text-sm text-white font-medium mt-0.5">
-                      {roomState.lastSwap.text}
-                    </div>
-                  </div>
-                </div>
+      {!activeKulukkal && !finished && (
+        <div className="hall-panel hall-dock">
+          {myChit && !inLobby && (
+            <button
+              type="button"
+              className="hall-mychit"
+              onClick={openChit}
+              aria-label={isChitFlipped ? `Your chit: ${roleName(myChit.role)}` : "Unfold your secret chit"}
+            >
+              {isChitFlipped ? (
+                <>
+                  <b>{roleName(myChit.role).split(" ")[0]}</b>
+                  <small>{myChit.roleConfig.points} pts</small>
+                </>
+              ) : (
+                <>
+                  <Crown aria-hidden="true" />
+                  <small>Your chit</small>
+                </>
               )}
-
-              {/* Royal Announcement Bar */}
-              {roomState.lastAnnouncement && !roomState.lastSwap && (
-                <div className="p-3.5 rounded-2xl bg-indigo-950/70 border border-amber-500/30 text-xs sm:text-sm text-amber-200 flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="font-medium">{roomState.lastAnnouncement}</span>
-                </div>
+            </button>
+          )}
+          <p>{guide()}</p>
+          {(isMyTurnToReveal || inLobby) && (
+            <div className="hall-dock-actions">
+              {isMyTurnToReveal && (
+                <button type="button" className="hall-btn hall-btn--gold" onClick={handleRevealRoyal}>
+                  <Crown aria-hidden="true" /> Reveal the Raja
+                </button>
               )}
-
-              {/* 3D Royal Court Round-Table */}
-              <RoyalCourt3D
-                players={roomState.players}
-                currentGuesserId={roomState.currentGuesserId}
-                currentTargetRole={roomState.currentTargetRole}
-                confirmedRoleUsers={roomState.confirmedRoleUsers}
-                myUserId={user?.id}
-                isMyTurnToGuess={isMyTurnToGuess}
-                onSelectSuspect={handleMakeGuess}
-              />
-
-              {/* Round Results Display */}
-              {roomState.state === "ROUND_RESULTS" && (
-                <div className="royal-glass p-6 rounded-3xl border border-amber-500/40 text-center animate-fade-in">
-                  <h3 className="font-royal text-xl font-bold text-gold-gradient mb-2">
-                    Round {roomState.currentRound} Resolution
-                  </h3>
-                  <p className="text-sm text-slate-300 mb-6">
-                    {roomState.lastGuessCorrect
-                      ? "The Police correctly caught the Thirudan (Thief)! Justice prevailed."
-                      : "The Police failed! The Thirudan outsmarted the court and stole the Police's points!"}
-                  </p>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 max-w-2xl mx-auto">
-                    {roomState.roundScores &&
-                      Object.entries(roomState.roundScores).map(([uid, scoreData]) => {
-                        const player = roomState.players.find((p) => p.userId === uid);
-                        return (
-                          <div key={uid} className="p-3 rounded-xl bg-white/5 border border-amber-500/20">
-                            <div className="text-xs font-bold text-slate-200 truncate">
-                              {player?.username}
-                            </div>
-                            <div className="text-[10px] text-amber-300 uppercase font-semibold">
-                              {scoreData.role}
-                            </div>
-                            <div className="text-xs font-mono font-bold text-emerald-400 mt-1">
-                              +{scoreData.roundPoints}
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
+              {inLobby && isHost && seatsLeft > 0 && (
+                <button type="button" className="hall-btn" onClick={() => socket?.emit("room:fill-bots", "MEDIUM")}>
+                  <Bot aria-hidden="true" /> Fill with AI
+                </button>
               )}
-
-              {/* Match Finished Display */}
-              {roomState.state === "MATCH_FINISHED" && (
-                <div className="royal-glass p-8 rounded-3xl border border-amber-500/50 text-center animate-royal-glow">
-                  <Crown className="w-12 h-12 text-amber-400 mx-auto mb-2" />
-                  <h2 className="font-royal text-3xl font-extrabold text-gold-gradient mb-2">
-                    Match Concluded!
-                  </h2>
-                  <p className="text-sm text-slate-300 mb-6">
-                    The Crown of Victory belongs to:{" "}
-                    <span className="text-amber-300 font-bold">
-                      {roomState.players.find((p) => p.userId === roomState.winnerPlayerId)?.username}
-                    </span>
-                  </p>
-
-                  {isHost && (
-                    <button
-                      onClick={handleRematch}
-                      className="px-8 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-indigo-950 font-extrabold text-sm shadow-xl shadow-amber-500/20 transition"
-                    >
-                      Rematch in this Court
-                    </button>
-                  )}
-                </div>
+              {inLobby && isHost && (
+                <button type="button" className="hall-btn hall-btn--gold" onClick={handleStartGame} disabled={seatsLeft > 0}>
+                  Start match
+                </button>
+              )}
+              {inLobby && !isHost && (
+                <button type="button" className="hall-btn hall-btn--gold" onClick={handleToggleReady}>
+                  {me?.isReady ? "Not ready" : "Ready up"}
+                </button>
               )}
             </div>
           )}
         </div>
+      )}
 
-        {/* Right Sidebar: Chat & Scoreboard (1 Col) */}
-        <div className="space-y-6">
-          {/* Live Standings */}
-          <div className="royal-glass p-5 rounded-3xl border border-amber-500/30">
-            <h3 className="font-royal text-sm font-bold text-amber-300 mb-3 flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-400" />
-              Live Standings
-            </h3>
-            <div className="space-y-2">
-              {[...roomState.players]
-                .sort((a, b) => b.score - a.score)
-                .map((p, idx) => (
-                  <div
-                    key={p.userId}
-                    className="flex items-center justify-between p-2 rounded-xl bg-slate-900/40 border border-slate-800 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] text-amber-400 font-bold w-4">
-                        #{idx + 1}
-                      </span>
-                      <span className="font-semibold text-slate-200 truncate max-w-[100px]">
-                        {p.username}
-                      </span>
-                    </div>
-                    <span className="font-mono font-bold text-amber-300">{p.score}</span>
-                  </div>
-                ))}
-            </div>
+      {roomState.state === "ROUND_RESULTS" && !climaxType && <RoundScroll room={roomState} myUserId={user?.id} />}
+
+      {chitOpen && myChit && (
+        <div className="hall-veil" role="dialog" aria-modal="true" aria-label="Your secret chit" onClick={() => setChitOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            <OrigamiChit3D
+              chit={myChit}
+              isUnfolded={isChitFlipped}
+              onToggleUnfold={() => {
+                setIsChitFlipped(!isChitFlipped);
+                if (isChitFlipped) setChitOpen(false);
+              }}
+            />
+            <button type="button" className="hall-btn hall-btn--gold" onClick={() => setChitOpen(false)}>
+              Back to the court
+            </button>
           </div>
+        </div>
+      )}
 
-          {/* Court Chat */}
-          <div className="royal-glass p-5 rounded-3xl border border-amber-500/30 flex flex-col h-80">
-            <h3 className="font-royal text-sm font-bold text-amber-300 mb-3 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4" />
-              Court Whispers
-            </h3>
-
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1 mb-3 text-xs">
-              {messages.length === 0 ? (
-                <p className="text-slate-500 text-[11px] text-center pt-8">No whispers yet...</p>
-              ) : (
-                messages.map((m, idx) => (
-                  <div key={idx} className="bg-slate-900/60 p-2 rounded-xl border border-slate-800/80">
-                    <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-                      <span className="font-bold text-amber-300">{m.username}</span>
-                      <span>{m.timestamp}</span>
+      {drawer && !finished && (drawer !== "portrait" || inLobby) && (
+        <aside className={`hall-panel hall-drawer ${drawer === "portrait" ? "hall-drawer--wide" : ""}`}>
+          <header>
+            <h2>{{ chat: "Court whispers", bots: "AI bots", portrait: "Your portrait", standings: "Standings" }[drawer]}</h2>
+            <button type="button" onClick={() => setDrawer(null)} aria-label="Close panel">
+              <X />
+            </button>
+          </header>
+          <div className="hall-drawer-body">
+            {drawer === "bots" && isHost && <WaitingRoomBots room={roomState} socket={socket} />}
+            {/* Joining again hands the new face to everyone in the room */}
+            {drawer === "portrait" && <AvatarPicker onSaved={() => socket?.emit("room:join", roomState.roomCode)} />}
+            {drawer === "standings" && (
+              <ol className="hall-rows">
+                {rankPlayers(roomState.players).map(({ player: p, rank }) => (
+                  <li key={p.userId}>
+                    <i>{rank}</i>
+                    <PlayerAvatar avatar={p.avatar} username={p.username} className="hall-face" />
+                    <b>
+                      <span>{p.username}</span>
+                      {p.isBot && <BotCrest difficulty={p.botDifficulty} standIn={p.isStandIn} />}
+                    </b>
+                    <strong>{p.score}</strong>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {drawer === "chat" && (
+              <ul className="hall-chat">
+                {messages.length === 0 && <li>No whispers yet. Say something to the court.</li>}
+                {messages.map((m, idx) => (
+                  <li key={`${m.timestamp}-${idx}`}>
+                    <PlayerAvatar
+                      avatar={roomState.players.find((p) => p.userId === m.userId)?.avatar}
+                      username={m.username}
+                      className="hall-face"
+                    />
+                    <div>
+                      <b>{m.username}</b>
+                      <time>{formatTime(m.timestamp)}</time>
+                      <div>{m.message}</div>
                     </div>
-                    <p className="text-slate-200 break-words">{m.message}</p>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <form onSubmit={handleSendChat} className="flex gap-2">
+                  </li>
+                ))}
+                <li ref={chatEnd} aria-hidden="true" style={{ padding: 0 }} />
+              </ul>
+            )}
+          </div>
+          {drawer === "chat" && (
+            <form onSubmit={handleSendChat} className="hall-chat-form">
               <input
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Whisper to court..."
+                placeholder="Whisper to the court"
+                aria-label="Message"
                 maxLength={100}
-                className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
               />
-              <button
-                type="submit"
-                className="p-2 rounded-xl bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 transition border border-amber-500/30"
-              >
-                <Send className="w-3.5 h-3.5" />
+              <button type="submit" className="hall-btn" aria-label="Send">
+                <Send />
               </button>
             </form>
-          </div>
-        </div>
-      </main>
+          )}
+        </aside>
+      )}
 
-      {/* 3D Kulukkal Brass Bowl Toss Animation */}
-      <BrassBowlToss3D
-        isOpen={showBowlToss}
-        onComplete={() => setShowBowlToss(false)}
-      />
+      {/* Crown drop, arrest and escape moments */}
+      <RoleClimaxOverlay3D climaxType={climaxType} avatar={climaxAvatar} message={climaxMessage} onClose={closeClimax} />
 
-      {/* 3D Mid-Air Card Swap Modal */}
-      <CardSwapModal3D
-        swapData={activeSwap}
-        onClose={() => setActiveSwap(null)}
-      />
-
-      {/* 3D Role Climax Overlay (Crown drop, Jail lock, Smoke escape) */}
-      <RoleClimaxOverlay3D
-        climaxType={climaxType}
-        playerName={climaxPlayer}
-        onClose={() => setClimaxType(null)}
-      />
-
-      {/* 3D Match Victory Coin Shower */}
-      {roomState.state === "MATCH_FINISHED" && (
-        <VictoryCoinShower3D
-          winnerName={
-            roomState.players.find((p) => p.userId === roomState.winnerPlayerId)?.username ||
-            "Champion"
-          }
-          finalScores={Object.fromEntries(roomState.players.map((p) => [p.userId, p.score]))}
+      {finished && !climaxType && (
+        <Coronation
+          players={roomState.players}
+          winnerId={roomState.winnerPlayerId}
+          myUserId={user?.id}
           isHost={isHost}
+          isPractice={roomState.isPractice}
           onRematch={handleRematch}
+          onLeave={handleLeave}
         />
       )}
     </div>

@@ -9,10 +9,10 @@
 
 ## 🏛️ Project Highlights
 
-- **Traditional Heritage Gameplay**: Authentic recreation of the folded paper-chit game with Raja (King), Rani (Queen), Manthiri (Minister), Police, and Thirudan (Thief).
-- **5, 6 & 7-Player Variants**: Configurable roles and points supporting Senapathi (Commander) and Prajai (Citizen) variants.
+- **Traditional Heritage Gameplay**: Authentic recreation of the folded paper-chit game with Raja (King), Rani (Queen), Prince (Ilavarasan), Mantri (Minister), Senapathi (Commander), Sipahi (Soldier) and Chor (Thief).
+- **5, 6 & 7-Player Variants**: 5 players: Raja, Rani, Mantri, Sipahi, Chor; 6 adds the Senapathi; 7 adds the Prince.
 - **Server-Authoritative Game Engine**: Absolute role secrecy. Roles are assigned and concealed in server memory; only individual authorized player sockets receive their private chits. Zero client-side tampering.
-- **Real-Time Multiplayer with Socket.IO**: Live room lobbies, ready states, royal card unfolding animations, King's proclamation, Police accusation phase, and round resolutions.
+- **Real-Time Multiplayer with Socket.IO**: Live room lobbies, ready states, royal card unfolding animations, royal reveals, the Mantri's hunt for the Chor, and round resolutions.
 - **Persistent Teams & Guilds**: Permanent player guilds with unique invitation codes (`TMXXXX`).
 - **Player Profiles & Unique Codes**: Automatic generation of unique alphanumeric player IDs (e.g., `RR7K9A2`).
 - **Global Leaderboard & Match History**: Elo-style rating adjustments, match count, win rate, and total points accumulated.
@@ -92,6 +92,6 @@ npx vitest run apps/server/test/socket_e2e.test.ts  # Multi-client 5-player live
 ---
 
 ## 📜 Documentation
-- [Setup & Development](file:///c:/Users/HP/Desktop/RAJA_RANI/docs/setup.md)
-- [Architecture & Mechanics](file:///c:/Users/HP/Desktop/RAJA_RANI/docs/architecture.md)
-- [Production Deployment & Backups](file:///c:/Users/HP/Desktop/RAJA_RANI/docs/deployment.md)
+- [Setup & Development](docs/setup.md)
+- [Architecture & Mechanics](docs/architecture.md)
+- [Production Deployment & Backups](docs/deployment.md)

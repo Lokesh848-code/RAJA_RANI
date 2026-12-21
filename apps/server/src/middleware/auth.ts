@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { prisma } from "../db";
+import { SESSION_COOKIE, clearSessionCookie, renewSession } from "../utils/session";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -13,7 +14,7 @@ export interface AuthenticatedRequest extends Request {
 
 export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const token = req.cookies?.session_token || req.headers.authorization?.replace("Bearer ", "");
+    const token = req.cookies?.[SESSION_COOKIE] || req.headers.authorization?.replace("Bearer ", "");
 
     if (!token) {
       return res.status(401).json({ success: false, error: "Authentication required" });
@@ -38,10 +39,11 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       if (session) {
         await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
       }
-      res.clearCookie("session_token");
+      clearSessionCookie(res);
       return res.status(401).json({ success: false, error: "Session expired or invalid" });
     }
 
+    await renewSession(res, session);
     req.user = session.user;
     next();
   } catch (error) {

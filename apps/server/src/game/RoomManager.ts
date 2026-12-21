@@ -1,6 +1,22 @@
-import { ActiveRoomState, ActivePlayerState, GameEngine } from "./GameEngine";
+import crypto from "crypto";
+import { ActiveRoomState, ActivePlayerState, GameEngine, isPureBot } from "./GameEngine";
 import { prisma } from "../db";
 import { generateRoomCode } from "../utils/crypto";
+import { BOT_PERSONAS, botAvatar, BotDifficulty, BotPace, BotSeatConfig } from "@raja-rani/shared";
+
+const BOT_DIFFICULTIES: BotDifficulty[] = ["EASY", "MEDIUM", "HARD"];
+
+export interface CreateRoomOptions {
+  maxPlayers?: number;
+  isPrivate?: boolean;
+  targetScore?: number;
+  roundsToPlay?: number;
+  teamId?: string;
+  botPace?: BotPace;
+  kulukkalMs?: number;
+  autoStart?: boolean;
+  autoStandIn?: boolean;
+}
 
 export class RoomManager {
   private static instance: RoomManager;
@@ -28,13 +44,7 @@ export class RoomManager {
 
   public async createRoom(
     hostUser: { id: string; username: string; playerCode: string; avatar: string },
-    options: {
-      maxPlayers?: number;
-      isPrivate?: boolean;
-      targetScore?: number;
-      roundsToPlay?: number;
-      teamId?: string;
-    }
+    options: CreateRoomOptions
   ): Promise<ActiveRoomState> {
     let roomCode = generateRoomCode();
     while (this.rooms.has(roomCode)) {
@@ -81,6 +91,10 @@ export class RoomManager {
       totalRounds: roundsToPlay,
       targetScore,
       players: new Map([[hostUser.id, hostPlayer]]),
+      botPace: options.botPace ?? "NORMAL",
+      kulukkalMs: options.kulukkalMs,
+      autoStart: options.autoStart,
+      autoStandIn: options.autoStandIn ?? false,
     };
 
     this.rooms.set(roomCode, roomState);
@@ -128,6 +142,15 @@ export class RoomManager {
     const existingPlayer = room.players.get(user.id);
     if (existingPlayer) {
       existingPlayer.isConnected = true;
+      existingPlayer.avatar = user.avatar; // they may have changed portrait since
+      // Back from a drop: take the seat back from the stand-in bot
+      if (existingPlayer.isStandIn) {
+        existingPlayer.isBot = false;
+        existingPlayer.isStandIn = false;
+        existingPlayer.botDifficulty = undefined;
+        existingPlayer.botArchetype = undefined;
+        existingPlayer.botEmotion = undefined;
+      }
       this.userToRoom.set(user.id, code);
       return room;
     }
@@ -182,15 +205,16 @@ export class RoomManager {
     room.players.delete(userId);
     this.userToRoom.delete(userId);
 
-    if (room.players.size === 0) {
-      this.rooms.delete(code);
+    // A court of bots alone closes with the last human
+    if (this.humanCount(room) === 0) {
+      this.deleteRoom(code);
       return { roomCode: code, roomDeleted: true };
     }
 
-    // Reassign host if host left
+    // Reassign host if host left (always to a human)
     let newHostId: string | undefined;
     if (room.hostId === userId) {
-      const firstRemaining = room.players.values().next().value as ActivePlayerState;
+      const firstRemaining = Array.from(room.players.values()).find((p) => !p.isBot);
       if (firstRemaining) {
         room.hostId = firstRemaining.userId;
         firstRemaining.isHost = true;
@@ -200,6 +224,115 @@ export class RoomManager {
     }
 
     return { roomCode: code, roomDeleted: false, newHostId };
+  }
+
+  // Removes a room and every user mapping that points at it
+  public deleteRoom(roomCode: string): void {
+    const code = roomCode.toUpperCase();
+    const room = this.rooms.get(code);
+    if (!room) return;
+    for (const userId of room.players.keys()) {
+      if (this.userToRoom.get(userId) === code) this.userToRoom.delete(userId);
+    }
+    this.rooms.delete(code);
+  }
+
+  // Detaches a user from a room without removing their seat (used when leaving mid-match)
+  public detachUser(userId: string): void {
+    this.userToRoom.delete(userId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI bot seats
+  // ---------------------------------------------------------------------------
+  public humanCount(room: ActiveRoomState): number {
+    let n = 0;
+    for (const p of room.players.values()) if (!isPureBot(p)) n++;
+    return n;
+  }
+
+  public botCount(room: ActiveRoomState): number {
+    let n = 0;
+    for (const p of room.players.values()) if (isPureBot(p)) n++;
+    return n;
+  }
+
+  /** Seats a bot in a waiting room. Throws when the court is full or a match is on. */
+  public addBot(room: ActiveRoomState, seat: BotSeatConfig = {}, fallback: BotDifficulty = "MEDIUM"): ActivePlayerState {
+    if (room.state !== "LOBBY") throw new Error("Bots can only take a seat before the match begins");
+    if (room.players.size >= room.maxPlayers) throw new Error("Every throne is already taken");
+
+    const taken = new Set(Array.from(room.players.values()).map((p) => p.username.toLowerCase()));
+    let name = seat.name?.trim();
+    let archetype = seat.archetype;
+    if (!name || taken.has(name.toLowerCase())) {
+      const persona = BOT_PERSONAS.find((p) => !taken.has(p.name.toLowerCase()));
+      name = persona?.name ?? `Courtier ${room.players.size + 1} AI`;
+      archetype ??= persona?.archetype;
+    }
+    archetype ??= BOT_PERSONAS.find((p) => p.name === name)?.archetype ?? "SAGE";
+
+    const id = `bot_${crypto.randomBytes(6).toString("hex")}`;
+    const bot: ActivePlayerState = {
+      userId: id,
+      playerCode: `BOT${id.slice(4, 8).toUpperCase()}`,
+      username: name,
+      avatar: botAvatar(name, archetype),
+      isHost: false,
+      isReady: true,
+      score: 0,
+      isConnected: true,
+      isBot: true,
+      botDifficulty: seat.difficulty ?? fallback,
+      botArchetype: archetype,
+      botEmotion: "CALM",
+    };
+    room.players.set(id, bot);
+    return bot;
+  }
+
+  /** Removes a bot (the newest one when no id is given). */
+  public removeBot(room: ActiveRoomState, botId?: string): void {
+    if (room.state !== "LOBBY") throw new Error("Bots can only leave before the match begins");
+    const bots = Array.from(room.players.values()).filter(isPureBot);
+    const target = botId ? bots.find((b) => b.userId === botId) : bots[bots.length - 1];
+    if (!target) throw new Error("There is no such bot in this court");
+    room.players.delete(target.userId);
+  }
+
+  /** Fills every empty seat with bots; returns how many joined. */
+  public fillWithBots(room: ActiveRoomState, difficulty: BotDifficulty = "MEDIUM"): number {
+    let added = 0;
+    while (room.players.size < room.maxPlayers) {
+      this.addBot(room, { difficulty });
+      added++;
+    }
+    return added;
+  }
+
+  public setBotDifficulty(room: ActiveRoomState, botId: string, difficulty: BotDifficulty): void {
+    if (!BOT_DIFFICULTIES.includes(difficulty)) throw new Error("Unknown difficulty");
+    const bot = room.players.get(botId);
+    if (!bot || !bot.isBot) throw new Error("There is no such bot in this court");
+    bot.botDifficulty = difficulty;
+  }
+
+  /** Mid-match: a stand-in bot plays a disconnected human's seat until they return. */
+  public makeStandIn(room: ActiveRoomState, userId: string, difficulty: BotDifficulty = "MEDIUM"): ActivePlayerState {
+    const p = room.players.get(userId);
+    if (!p) throw new Error("That player is not in this court");
+    if (p.isBot) throw new Error("That seat is already played by a bot");
+    if (p.isConnected) throw new Error("Only a disconnected player's seat can be handed to a stand-in");
+    p.isBot = true;
+    p.isStandIn = true;
+    p.botDifficulty = difficulty;
+    p.botArchetype = "MINISTER";
+    p.botEmotion = "CALM";
+    return p;
+  }
+
+  public getRoomCount(): number {
+    return this.rooms.size;
   }
 
   public listPublicRooms(): { roomCode: string; maxPlayers: number; currentPlayers: number; hostUsername: string }[] {

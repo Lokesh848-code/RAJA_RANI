@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export interface User {
@@ -22,9 +22,9 @@ export interface PlayerStat {
 interface AuthContextType {
   user: User | null;
   stats: PlayerStat | null;
-  token: string | null;
   loading: boolean;
-  login: (token: string, user: User) => void;
+  /** Call after a successful sign-in or registration (the server has set the session cookie). */
+  login: (user: User) => void;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -32,101 +32,66 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   stats: null,
-  token: null,
   loading: true,
   login: () => {},
   logout: async () => {},
   refreshProfile: async () => {},
 });
 
+/**
+ * Who is signed in. The session itself lives in an HttpOnly cookie that the
+ * browser sends with every /api request; scripts never see it.
+ */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [stats, setStats] = useState<PlayerStat | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const fetchCurrentUser = async (authToken?: string) => {
+  const refreshProfile = useCallback(async () => {
     try {
-      const activeToken = authToken || localStorage.getItem("session_token");
-      if (!activeToken) {
-        setLoading(false);
-        return;
-      }
-
-      setToken(activeToken);
-
-      const res = await fetch("/api/auth/me", {
-        headers: {
-          Authorization: `Bearer ${activeToken}`,
-        },
-      });
-
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
           setUser(data.user);
           setStats(data.stats);
         }
-      } else {
-        localStorage.removeItem("session_token");
+      } else if (res.status === 401) {
         setUser(null);
-        setToken(null);
+        setStats(null);
       }
     } catch (err) {
       console.error("Auth check failed:", err);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchCurrentUser();
   }, []);
 
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem("session_token", newToken);
-    setToken(newToken);
+  useEffect(() => {
+    // Earlier versions kept a copy of the session where scripts could read it
+    try {
+      localStorage.removeItem("session_token");
+    } catch {
+      /* storage unavailable */
+    }
+    refreshProfile();
+  }, [refreshProfile]);
+
+  const login = (newUser: User) => {
     setUser(newUser);
-    fetchCurrentUser(newToken);
+    refreshProfile();
   };
 
   const logout = async () => {
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-    } catch (e) {
-      // ignore
-    }
-    localStorage.removeItem("session_token");
-    setToken(null);
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     setUser(null);
     setStats(null);
     router.push("/login");
   };
 
-  const refreshProfile = async () => {
-    if (token) {
-      await fetchCurrentUser(token);
-    }
-  };
-
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        stats,
-        token,
-        loading,
-        login,
-        logout,
-        refreshProfile,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={{ user, stats, loading, login, logout, refreshProfile }}>{children}</AuthContext.Provider>
   );
 }
 

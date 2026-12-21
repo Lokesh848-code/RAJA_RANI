@@ -1,0 +1,33 @@
+# The game server (accounts, rooms, live play) for Render: https://render.com/docs/blueprint-spec
+# It needs one always-on instance with a disk: live matches are held in memory and
+# accounts in a SQLite file. Render's free plan has no disk and would lose every account.
+services:
+  - type: web
+    name: raja-rani-server
+    runtime: node
+    plan: starter
+    numInstances: 1
+    buildCommand: npm ci --include=dev && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    disk:
+      name: raja-rani-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        value: file:/var/data/raja-rani.db
+      - key: TRUST_PROXY
+        value: "2"
+      # Your Vercel address, e.g. https://raja-rani.vercel.app
+      - key: CLIENT_URL
+        sync: false
+      # Password reset emails (https://resend.com). Leave empty to switch them off.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
