@@ -45,7 +45,6 @@ export default function LeaderboardPage() {
   return (
     <DarbarShell user={user} onLogout={() => logout()} sound={sound}>
       <RoyalCrest
-        compact
         title="Hall of Royals"
         ribbon="The Kingdom's Finest Lords & Ladies"
         subline={practice ? "Practice courts against AI bots" : "Ranked by royal rating"}

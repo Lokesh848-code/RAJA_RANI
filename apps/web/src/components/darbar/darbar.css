@@ -486,12 +486,17 @@
   width: min(600px, 100%);
   filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.55));
 }
-.darbar-crest-crown {
-  width: clamp(78px, 8vw, 108px);
-  margin-bottom: -16px;
+.darbar-hero-logo {
+  display: block;
+  width: clamp(230px, 24vw, 330px);
+  height: auto;
+}
+.darbar-crest-logo {
+  width: clamp(104px, 9vw, 132px);
+  height: auto;
+  margin-bottom: -10px;
   position: relative;
   z-index: 2;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
 }
 .darbar-plaque {
   position: relative;
@@ -1553,10 +1558,6 @@
 
 .darbar-crest--compact {
   width: min(520px, 100%);
-}
-.darbar-crest--compact .darbar-crest-crown {
-  width: clamp(64px, 6vw, 84px);
-  margin-bottom: -12px;
 }
 .darbar-crest--compact .darbar-title {
   font-size: clamp(1.45rem, 3.6vw, 2.5rem);

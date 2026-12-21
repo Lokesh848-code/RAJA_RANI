@@ -42,7 +42,7 @@ export default function CookiesPage() {
 
   return (
     <DarbarShell user={user} onLogout={logout} sound={sound}>
-      <RoyalCrest compact title="Royal Seals" ribbon="The Cookies This Court Keeps" subline="No ads, no tracking" />
+      <RoyalCrest title="Royal Seals" ribbon="The Cookies This Court Keeps" subline="No ads, no tracking" />
       <div className="darbar-page" style={{ maxWidth: 860 }}>
         <RoyalCard index={1} icon={<KeyRound className="w-6 h-6" />} title="Essential" subtitle="The game cannot work without these." headingId="essential-heading">
           <CookieList rows={ESSENTIAL} />

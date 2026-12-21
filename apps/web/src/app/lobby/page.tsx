@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { copyToClipboard } from "@/lib/clipboard";
 import { AlertCircle, Check, Copy, Lock, Play, RefreshCw, Users } from "lucide-react";
 import { DarbarShell, DarbarLoading } from "@/components/darbar/DarbarShell";
-import { RoyalCrest } from "@/components/darbar/RoyalCrest";
+import { RoyalHero } from "@/components/darbar/RoyalCrest";
 import { RoyalCard } from "@/components/darbar/RoyalCard";
 import { RoyalButton } from "@/components/darbar/RoyalButton";
 import { MandalaRing } from "@/components/darbar/ornaments";
@@ -177,7 +177,7 @@ export default function LobbyPage() {
 
   return (
     <DarbarShell user={user} onLogout={() => logout()} sound={sound} entrance variant="hall">
-        <RoyalCrest />
+        <RoyalHero />
 
         {/* Welcome strip */}
         <div className="darbar-welcome darbar-rise" style={{ ["--i" as string]: 1 }}>

@@ -1,26 +1,31 @@
 import { useId } from "react";
-import { RoyalCrown } from "./ornaments";
+import { RoyalLogo } from "@/components/site/RoyalLogo";
 
 interface RoyalCrestProps {
-  title?: string;
-  ribbon?: string;
+  title: string;
+  ribbon: string;
   subline?: string;
-  /** Smaller crest used as the title of inner pages. */
-  compact?: boolean;
 }
 
-/** The centre crest: jewelled crown, filigree title plaque and the Darbar scroll ribbon. */
-export function RoyalCrest({
-  title = "Raja Rani",
-  ribbon = "The Royal Darbar – Enter the Kingdom",
-  subline = "Online Multiplayer",
-  compact = false,
-}: RoyalCrestProps) {
+/** The lobby's hero: the full logo, which already carries the game's name. */
+export function RoyalHero() {
+  return (
+    <div className="darbar-crest darbar-crest--hero darbar-rise" style={{ ["--i" as string]: 0 }}>
+      <h1>
+        <RoyalLogo large alt="Raja Rani: The Royal Darbar" className="darbar-hero-logo" />
+      </h1>
+      <p className="darbar-subline">Online Multiplayer</p>
+    </div>
+  );
+}
+
+/** The title of inner pages: logo, filigree title plaque and scroll ribbon. */
+export function RoyalCrest({ title, ribbon, subline }: RoyalCrestProps) {
   const id = useId().replace(/:/g, "");
   const words = title.split(" ");
   return (
-    <div className={`darbar-crest darbar-rise ${compact ? "darbar-crest--compact" : ""}`} style={{ ["--i" as string]: 0 }}>
-      <RoyalCrown className="darbar-crest-crown" />
+    <div className="darbar-crest darbar-crest--compact darbar-rise" style={{ ["--i" as string]: 0 }}>
+      <RoyalLogo className="darbar-crest-logo" />
 
       <div className="darbar-plaque">
         {/* Filigree frame with scrolled end caps */}

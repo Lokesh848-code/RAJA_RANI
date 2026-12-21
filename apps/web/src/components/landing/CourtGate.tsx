@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, X } from "lucide-react";
-import { CornerFlourish, RoyalCrown } from "@/components/darbar/ornaments";
+import { CornerFlourish } from "@/components/darbar/ornaments";
+import { RoyalLogo } from "@/components/site/RoyalLogo";
 import { cinzel, dmSans } from "@/components/darbar/fonts";
 import { getPref } from "@/lib/prefs";
 import { CourtStage } from "./CourtStage";
@@ -29,7 +30,7 @@ export function GatePanel({
   const closeProps = { "aria-label": "Close and view the palace", className: "rr-medal rr-gate-close" };
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="court-gate-title" className="rr-gate palace-card-in">
-      <RoyalCrown className="rr-gate-crown" />
+      <RoyalLogo className="rr-gate-logo" />
       {["tl", "tr", "bl", "br"].map((c) => (
         <CornerFlourish key={c} className={`rr-gate-corner rr-gate-corner--${c}`} />
       ))}

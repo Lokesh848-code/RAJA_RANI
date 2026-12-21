@@ -83,7 +83,7 @@ export default function ProfilePage() {
 
   return (
     <DarbarShell user={user} onLogout={() => logout()} sound={sound}>
-      <RoyalCrest compact title="Royal Chambers" ribbon="Your Title, Treasury & Seals" subline="Profile & Settings" />
+      <RoyalCrest title="Royal Chambers" ribbon="Your Title, Treasury & Seals" subline="Profile & Settings" />
 
       <div className="darbar-page">
         {/* Noble's portrait */}

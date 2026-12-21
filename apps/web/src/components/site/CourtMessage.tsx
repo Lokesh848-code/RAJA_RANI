@@ -14,7 +14,7 @@ export function CourtMessage({ title, ribbon, heading, children }: { title: stri
   const sound = useDarbarSound();
   return (
     <DarbarShell user={user} onLogout={logout} sound={sound}>
-      <RoyalCrest compact title={title} ribbon={ribbon} subline="" />
+      <RoyalCrest title={title} ribbon={ribbon} subline="" />
       <div className="darbar-page court-message">
         <RoyalCard index={1} title={heading} headingId="court-message-heading">
           {children}

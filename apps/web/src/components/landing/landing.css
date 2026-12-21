@@ -891,7 +891,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 54px 16px 16px; /* the crown stands above the frame */
+  padding: 98px 16px 16px; /* the logo stands above the frame */
 }
 /* Gold rim > crimson enamel ring > velvet face, the same build as .rr-cta */
 .rr-gate {
@@ -920,7 +920,7 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #b8862e transparent;
-  padding: 42px 34px 18px;
+  padding: 50px 34px 18px;
   border-radius: 17px;
   border: 1.5px solid #d4a13b;
   text-align: center;
@@ -928,12 +928,13 @@
     linear-gradient(180deg, #64111a 0%, #470b11 55%, #2c0609 100%);
   box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.5);
 }
-.rr-gate-crown {
+.rr-gate-logo {
   position: absolute;
   z-index: 2;
-  top: -44px;
+  top: -88px;
   left: 50%;
-  width: 104px;
+  width: 132px;
+  max-width: none;
   height: auto;
   transform: translateX(-50%);
   pointer-events: none;
@@ -1250,7 +1251,7 @@
     height: 44px;
   }
   .rr-gate-face {
-    padding: 38px 18px 14px;
+    padding: 48px 18px 14px;
   }
   .rr-gate-title {
     font-size: 23px;
@@ -1291,7 +1292,20 @@
 @media (orientation: portrait) {
   .rr-gate-wrap {
     align-items: flex-end;
-    padding-top: 118px; /* clears the medallions as well as the crown */
+    padding-top: 118px; /* clears the medallions as well as the logo */
+  }
+}
+/* Short screens: a smaller logo leaves the form its room */
+@media (max-height: 720px) {
+  .rr-gate-wrap {
+    padding-top: 62px;
+  }
+  .rr-gate-logo {
+    top: -56px;
+    width: 92px;
+  }
+  .rr-gate-face {
+    padding-top: 42px;
   }
 }
 @media (max-height: 560px) {

@@ -121,7 +121,6 @@ export default function TeamsPage() {
   return (
     <DarbarShell user={user} onLogout={() => logout()} sound={sound}>
       <RoyalCrest
-        compact
         title="Royal Guilds"
         ribbon="Forge Alliances Across the Kingdom"
         subline="Guilds & Teams"
