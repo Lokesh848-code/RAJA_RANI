@@ -91,7 +91,7 @@ export default function ForgotPasswordPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="raja@rajaranionline.com"
+              placeholder="you@example.com"
             />
             <RoyalEnterButton type="submit" block label={busy ? "Sending..." : "Send Reset Link"} disabled={busy} />
           </form>

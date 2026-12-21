@@ -31,7 +31,7 @@ export function PalaceLogin({ startOpen = false }: { startOpen?: boolean }) {
   const [motionPref, setMotionPref] = useState(true);
   const [explore, setExplore] = useState(false);
   const audio = useCourtAudio();
-  const zoomTimer = useRef<number>();
+  const zoomTimer = useRef<number>(undefined);
   const motion = motionPref && !reduced;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -201,7 +201,7 @@ export function PalaceLogin({ startOpen = false }: { startOpen?: boolean }) {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="raja@rajaranionline.com"
+                placeholder="you@example.com"
               />
               <GateField
                 id="court-password"

@@ -58,7 +58,7 @@ export function TableOfContents({
         aria-label="Table of contents"
         className="codex-toc"
         // Keep closed drawer out of the tab order
-        {...(!open ? { inert: "" as unknown as boolean } : {})}
+        inert={!open}
       >
         <div className="codex-toc-head">
           <p className="codex-toc-kicker">The Royal Codex</p>

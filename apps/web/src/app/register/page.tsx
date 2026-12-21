@@ -59,7 +59,7 @@ export default function RegisterPage() {
             maxLength={20}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="RajaVikram"
+            placeholder="Your name at court"
           />
           <GateField
             id="claim-email"
@@ -69,7 +69,7 @@ export default function RegisterPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="raja@rajaranionline.com"
+            placeholder="you@example.com"
           />
           <GateField
             id="claim-password"

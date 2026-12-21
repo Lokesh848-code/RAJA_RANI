@@ -1,7 +1,7 @@
 # Setup & Local Development Guide — Raja Rani Online
 
 ## Prerequisites
-- Node.js (v18.0.0 or higher recommended, tested on v24)
+- Node.js (v20.9 or higher, tested on v24)
 - npm (v9+ or v10+)
 - SQLite3 (handled natively by Prisma)
 
@@ -29,10 +29,9 @@ CLIENT_URL=http://localhost:3000
 npm run build --workspace=@raja-rani/shared
 ```
 
-4. **Initialize Database & Seed Data**
+4. **Initialize Database**
 ```bash
 npx prisma db push --schema=./prisma/schema.prisma
-npx tsx prisma/seed.ts
 ```
 
 5. **Run Development Servers**

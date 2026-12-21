@@ -36,7 +36,7 @@ restarts. Check Render's current prices first. Railway, Fly.io or your own machi
 | --- | --- |
 | Build | `npm ci --include=dev && npm run build:server` |
 | Start | `npm run start:server` (also applies database migrations) |
-| Must have | One instance only, a persistent disk, WebSocket support, Node 20 or newer |
+| Must have | One instance only, a persistent disk, WebSocket support, Node 20.9 or newer |
 | Variables | `NODE_ENV=production`, `DATABASE_URL=file:/path/on/the/disk/raja-rani.db`, `CLIENT_URL`, `TRUST_PROXY` |
 
 ## 2. Website on Vercel
@@ -55,7 +55,6 @@ restarts. Check Render's current prices first. Railway, Fly.io or your own machi
 
 ## Good to know
 
-- **Never run `prisma/seed.ts` on the live database.** Its demo accounts have publicly known passwords.
 - Deploying the game server ends any match in progress. Accounts and scores are safe.
 - Preview deployments share the live game server. Live play works on them only if their address is in `CLIENT_URL`.
 - Back up the database with `sqlite3 /var/data/raja-rani.db ".backup /var/data/backup.db"`, then copy it off the host.

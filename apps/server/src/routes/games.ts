@@ -249,6 +249,7 @@ router.get("/leaderboard", requireAuth, async (req: AuthenticatedRequest, res: R
 
     const topPlayers = await prisma.playerStat.findMany({
       take: 25,
+      where: { gamesPlayed: { gt: 0 } },
       orderBy: [{ rating: "desc" }, { wins: "desc" }, { totalPoints: "desc" }],
       include: {
         user: {

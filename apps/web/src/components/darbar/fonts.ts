@@ -15,7 +15,7 @@ export const cinzel = Cinzel({
 });
 
 // Variable weight on purpose: for fixed weights Google may answer with file
-// addresses that Next 14 cannot read, which fails a clean build.
+// addresses that Next 14 could not read, which failed a clean build.
 export const lora = Lora({
   subsets: ["latin"],
   variable: "--font-lora",

@@ -1,4 +1,5 @@
-/** @type {import('next').NextConfig} */
+const os = require("os");
+
 const onVercel = !!process.env.VERCEL;
 if (onVercel && !/^https:\/\//.test(process.env.API_ORIGIN || "")) {
   throw new Error(
@@ -18,6 +19,14 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// `next dev` only answers localhost unless told otherwise. This lets a phone on the same
+// Wi-Fi open the game at this computer's own address. Production ignores it.
+const ownAddresses = Object.values(os.networkInterfaces())
+  .flat()
+  .filter((i) => i && i.family === "IPv4" && !i.internal)
+  .map((i) => i.address);
+
+/** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
   poweredByHeader: false,
@@ -25,6 +34,10 @@ const nextConfig = {
   transpilePackages: ["@raja-rani/shared"],
   // The artwork is already sized and compressed; this also switches the image optimizer off.
   images: { unoptimized: true },
+  allowedDevOrigins: ownAddresses,
+  // Both keep `next dev` from writing an AGENTS.md into the project.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   env: SOCKET_URL ? { NEXT_PUBLIC_SOCKET_URL: SOCKET_URL } : {},
   async headers() {
     return [
