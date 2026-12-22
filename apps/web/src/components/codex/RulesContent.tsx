@@ -181,24 +181,15 @@ function Block({ block }: { block: CodexBlock }) {
               </tr>
             </thead>
             <tbody>
-              {ALL_ROLES.filter((r) => r !== "MANTRI" && r !== "CHOR").map((role) => (
+              {ALL_ROLES.map((role) => (
                 <tr key={role}>
                   <td>{shortName(role)}</td>
-                  <td className="text-right codex-num">+{fmt(rolePoints(role))}</td>
+                  <td className="text-right codex-num">
+                    {rolePoints(role) > 0 && "+"}
+                    {fmt(rolePoints(role))}
+                  </td>
                 </tr>
               ))}
-              <tr>
-                <td>Mantri / Chor, Chor named</td>
-                <td className="text-right codex-num">
-                  +{fmt(rolePoints("MANTRI"))} / {fmt(rolePoints("CHOR"))}
-                </td>
-              </tr>
-              <tr>
-                <td>Mantri / Chor, wrong guess</td>
-                <td className="text-right codex-num">
-                  {fmt(rolePoints("CHOR"))} / +{fmt(rolePoints("MANTRI"))}
-                </td>
-              </tr>
             </tbody>
           </table>
         </section>

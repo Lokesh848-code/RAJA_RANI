@@ -11,24 +11,16 @@ The project will be structured as an npm workspaces monorepo:
 
 ## 2. Core Game Rules & Mechanics (Authoritative Server Engine)
 Traditional paper chit game adapted for 5, 6, and 7 players:
-- **5-Player Default**:
-  - Raja (King): 1000 pts (Reveals role publicly immediately: "Who is my Minister?")
-  - Rani (Queen): 900 pts
-  - Manthiri (Minister): 800 pts (Revealed or designated, must guess the Thirudan)
-  - Police: 700 pts (or in variant, Police guesses Thirudan; configurable!)
-  - Thirudan (Thief): 0 pts (if caught) or gets Police/Minister points (if guessing fails)
-- **Configurable Mode Engine**:
-  - Configurable roles & point values:
-    - 5 Players: Raja (1000), Rani (800), Manthiri/Police (700), Bhatta/Soldier (500), Thirudan (0)
-    - 6 Players: Adds Senapathi (Commander: 600) or Joker (-100) or Kaval/Guard
-    - 7 Players: Adds Prajai (Citizen: 300)
-  - Turn Flow & Phases:
-    1. Chits Distributed (Roles assigned randomly & secretly on server).
-    2. Chit Reveal: Raja reveals himself automatically or manually.
-    3. The Calling: King calls upon Police/Minister to find the Thief.
-    4. Accusation / Guessing Phase: Police/Minister inspects active players and submits guess.
-    5. Resolution Phase: If Police correctly identifies Thirudan -> Police keeps points, Thief gets 0. If Police guesses wrong -> Thief gets Police's points, Police gets 0!
-    6. Multi-round scoring: Accumulate points across rounds until target score (e.g. 3000 pts or fixed rounds).
+- **Chits and points**: Raja 1000, Rani 900, Prince 850, Mantri 800, Senapathi 700, Sipahi 500, Chor 0.
+  - 5 players: Raja, Rani, Mantri, Sipahi, Chor. 6 adds the Senapathi. 7 adds the Prince.
+- **Turn flow**:
+  1. Kulukkal: the chits are shaken in the bowl, then dealt randomly and secretly on the server.
+  2. The Raja reveals himself and must find the Rani.
+  3. Right guess: the seeker's points are locked in, and the found player hunts the next rank down.
+  4. Wrong guess: the two chits are swapped. The named player takes over the hunt for the same rank, and the old seeker goes back into hiding.
+  5. When only one hidden chit is left, it is found at once.
+  6. When the Chor is caught, every player scores the chit they hold.
+  7. The match ends when a player reaches the target score (3,000 by default) or after the last round (5 by default).
 - Absolute role secrecy: Only the authorized user socket receives their role chit. Public socket payloads only contain masked player statuses.
 
 ## 3. Technology & Database Design

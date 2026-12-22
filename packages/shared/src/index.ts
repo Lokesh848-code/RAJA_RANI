@@ -16,10 +16,8 @@ export interface RoleConfig {
   /** Tamil name and a short epithet, shown on the chit. */
   subtitle: string;
   points: number;
+  /** What the holder must do, shown on their chit. */
   description: string;
-  mustReveal: boolean; // Royals (Raja, Rani, Prince) reveal themselves in order
-  isDetective: boolean; // Mantri names the Chor
-  isTarget: boolean; // Chor is the one being hunted
 }
 
 export const DEFAULT_ROLE_CONFIGS: Record<GameRole, RoleConfig> = {
@@ -28,77 +26,55 @@ export const DEFAULT_ROLE_CONFIGS: Record<GameRole, RoleConfig> = {
     name: "Raja (King)",
     subtitle: "ராஜா • The Sovereign Ruler",
     points: 1000,
-    description: "The King. Reveals first and opens the round.",
-    mustReveal: true,
-    isDetective: false,
-    isTarget: false,
+    description: "The King. You play in the open: reveal yourself, then find the Rani.",
   },
   RANI: {
     id: "RANI",
     name: "Rani (Queen)",
     subtitle: "ராணி • The Royal Consort",
     points: 900,
-    description: "The Queen. Reveals second, right after the Raja.",
-    mustReveal: true,
-    isDetective: false,
-    isTarget: false,
+    description: "The Queen. Stay hidden until the Raja finds you, then hunt the next title.",
   },
   PRINCE: {
     id: "PRINCE",
     name: "Prince (Ilavarasan)",
     subtitle: "இளவரசன் • The Crown Heir",
     points: 850,
-    description: "The Crown Heir. Reveals third, after the Rani. In play in 7-player courts.",
-    mustReveal: true,
-    isDetective: false,
-    isTarget: false,
+    description: "The Crown Heir. Stay hidden until the Rani finds you, then hunt the Mantri. In play in 7-player courts.",
   },
   MANTRI: {
     id: "MANTRI",
     name: "Mantri (Minister)",
     subtitle: "மந்திரி • The Royal Minister",
     points: 800,
-    description: "The Guesser. Must name the Chor among the players still hidden. Guess wrong and the Chor takes your points!",
-    mustReveal: false,
-    isDetective: true,
-    isTarget: false,
+    description: "The Minister. Stay hidden until you are found, then hunt the next title. Name the wrong player and your chits are swapped!",
   },
   SENAPATHI: {
     id: "SENAPATHI",
     name: "Senapathi (Commander)",
     subtitle: "சேனாபதி • The Army Commander",
     points: 700,
-    description: "High-value decoy. Stay silent so the Mantri does not mistake you for the Chor. In play in 6 & 7-player courts.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
+    description: "The Commander. Stay hidden until the Mantri finds you, then hunt the Sipahi. In play in 6 & 7-player courts.",
   },
   SIPAHI: {
     id: "SIPAHI",
     name: "Sipahi (Soldier)",
     subtitle: "சிப்பாய் • The Royal Guard",
     points: 500,
-    description: "Mid-tier decoy. Stay hidden; once the Mantri names a suspect, you make the arrest.",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: false,
+    description: "The Soldier, last of the hunters. Stay hidden until you are found, then catch the Chor.",
   },
   CHOR: {
     id: "CHOR",
     name: "Chor (Thief)",
     subtitle: "திருடன் • The Elusive Thief",
     points: 0,
-    description: "The Target. Hide among the decoys. If the Mantri names the wrong player, you swap points with the Mantri!",
-    mustReveal: false,
-    isDetective: false,
-    isTarget: true,
+    description: "The Thief, hunted last and worth nothing. If a hunter names you by mistake, your chits are swapped and you take their title!",
   },
 };
 
 /** Roles in hierarchy order, highest first. */
 export const ROLE_HIERARCHY: GameRole[] = ["RAJA", "RANI", "PRINCE", "MANTRI", "SENAPATHI", "SIPAHI", "CHOR"];
 
-/** Royals reveal themselves in this order (only those dealt this round). */
 /** @deprecated The round is now a chain hunt; only the Raja reveals. Kept for older imports. */
 export const ROYAL_REVEAL_ORDER: GameRole[] = ["RAJA"];
 
@@ -119,8 +95,8 @@ export type GameState =
   | "LOBBY"
   | "STARTING"
   | "SHUFFLING" // Kulukkal: chits are gathered and shaken in the brass bowl before every round
-  | "CHIT_PICKING" // Chits dealt; royals reveal in order: Raja -> Rani -> Prince
-  | "GUESSING_PHASE" // Mantri names the Chor among the hidden players
+  | "CHIT_PICKING" // Chits dealt; the Raja reveals himself
+  | "GUESSING_PHASE" // The chain hunt: each seeker names who holds the next rank, down to the Chor
   | "ROUND_RESULTS" // Scores shown for the round
   | "MATCH_FINISHED";
 
@@ -376,9 +352,9 @@ export interface RoomStateView {
   timeRemaining?: number;
   players: PublicPlayerInfo[];
   kingPlayerId?: string;
-  mantriPlayerId?: string; // Known once the royals have revealed
+  mantriPlayerId?: string; // Whoever caught the Chor (any title). Only set once the round is resolved
   chorPlayerId?: string; // Only set once the round is resolved
-  suspectPlayerId?: string; // Player the Mantri named
+  suspectPlayerId?: string; // Player the seeker named last
   lastGuessCorrect?: boolean;
   roundScores?: Record<string, { role: GameRole; roundPoints: number; totalScore: number }>;
   winnerPlayerId?: string;

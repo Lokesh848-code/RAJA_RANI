@@ -12,7 +12,7 @@
 - **Traditional Heritage Gameplay**: Authentic recreation of the folded paper-chit game with Raja (King), Rani (Queen), Prince (Ilavarasan), Mantri (Minister), Senapathi (Commander), Sipahi (Soldier) and Chor (Thief).
 - **5, 6 & 7-Player Variants**: 5 players: Raja, Rani, Mantri, Sipahi, Chor; 6 adds the Senapathi; 7 adds the Prince.
 - **Server-Authoritative Game Engine**: Absolute role secrecy. Roles are assigned and concealed in server memory; only individual authorized player sockets receive their private chits. Zero client-side tampering.
-- **Real-Time Multiplayer with Socket.IO**: Live room lobbies, ready states, royal card unfolding animations, royal reveals, the Mantri's hunt for the Chor, and round resolutions.
+- **Real-Time Multiplayer with Socket.IO**: Live room lobbies, ready states, royal card unfolding animations, the Raja's reveal, the chain hunt from the Rani down to the Chor, chit swaps on wrong guesses, and round results.
 - **Persistent Teams & Guilds**: Permanent player guilds with unique invitation codes (`TMXXXX`).
 - **Player Profiles & Unique Codes**: Automatic generation of unique alphanumeric player IDs (e.g., `RR7K9A2`).
 - **Global Leaderboard & Match History**: Elo-style rating adjustments, match count, win rate, and total points accumulated.
