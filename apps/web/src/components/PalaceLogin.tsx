@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { callServer } from "@/lib/api";
 import { Volume2, VolumeX, Sparkles, Compass } from "lucide-react";
 import { CourtStage } from "@/components/landing/CourtStage";
 import { RoyalEnterButton } from "@/components/landing/RoyalEnterButton";
@@ -98,7 +99,7 @@ export function PalaceLogin({ startOpen = false }: { startOpen?: boolean }) {
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await callServer("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),

@@ -38,6 +38,8 @@
   place-content: center;
   justify-items: center;
   gap: 14px;
+  padding: 24px;
+  text-align: center;
 }
 .darbar-loader {
   width: 72px;

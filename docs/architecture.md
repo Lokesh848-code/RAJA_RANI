@@ -3,7 +3,7 @@
 ## 1. System Overview
 Raja Rani Online is structured as an npm workspaces monorepo containing:
 - `packages/shared`: Shared contracts, Zod schemas, game state machine definitions, and role specifications.
-- `apps/server`: Authoritative Node.js + Express backend with Socket.IO gateway, Prisma ORM, and SQLite.
+- `apps/server`: Authoritative Node.js + Express backend with Socket.IO gateway, Prisma ORM, and PostgreSQL.
 - `apps/web`: Next.js 16 App Router client with Tailwind CSS, royal theme tokens, and socket.io-client.
 
 ```
@@ -21,7 +21,7 @@ Raja Rani Online is structured as an npm workspaces monorepo containing:
                                          | In-Memory Engine & Prisma ORM
                                          |
                            +-------------v-------------+
-                           |   SQLite Database (File)  |
+                           |    PostgreSQL Database    |
                            +---------------------------+
 ```
 

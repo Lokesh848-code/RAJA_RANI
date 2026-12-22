@@ -3,7 +3,7 @@
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)]()
 
-> A production-quality, real-time online multiplayer platform based on the traditional South Indian **Raja Rani** paper-chit game. Built with Next.js 16, Node.js, Express, Socket.IO, Prisma ORM, and SQLite.
+> A production-quality, real-time online multiplayer platform based on the traditional South Indian **Raja Rani** paper-chit game. Built with Next.js 16, Node.js, Express, Socket.IO, Prisma ORM, and PostgreSQL.
 
 ---
 
@@ -30,7 +30,7 @@ raja-rani-online/
 ├── packages/
 │   └── shared/                  # Shared TypeScript types, Zod schemas, socket events
 ├── prisma/
-│   └── schema.prisma            # Normalized SQLite schema
+│   └── schema.prisma            # Normalized PostgreSQL schema
 ├── docs/
 │   ├── setup.md                 # Local development & setup guide
 │   ├── architecture.md          # Technical design & state machine
@@ -57,7 +57,8 @@ cp .env.example .env
 ### 3. Build Shared Package & Generate Database
 ```bash
 npm run build --workspace=@raja-rani/shared
-npx prisma db push --schema=./prisma/schema.prisma
+npx prisma generate
+npm run db:start
 ```
 
 ### 4. Start Development Servers

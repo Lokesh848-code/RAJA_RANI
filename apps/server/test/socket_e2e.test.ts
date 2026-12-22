@@ -30,7 +30,7 @@ describe("Socket.IO Multiplayer E2E Game Flow Test", () => {
 
     const passHash = await bcrypt.hash("pass123", 10);
 
-    // Create 5 distinct players in SQLite
+    // Create 5 distinct players
     for (let i = 1; i <= 5; i++) {
       const u = await prisma.user.upsert({
         where: { email: `e2e_player_${i}@rajaranionline.com` },

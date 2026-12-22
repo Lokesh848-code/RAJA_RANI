@@ -1,26 +1,26 @@
 # The game server (accounts, rooms, live play) for Render: https://render.com/docs/blueprint-spec
-# It needs one always-on instance with a disk: live matches are held in memory and
-# accounts in a SQLite file. Render's free plan has no disk and would lose every account.
+# Accounts live in a PostgreSQL database elsewhere (Neon), so the free plan is enough. It sleeps after
+# 15 minutes without visitors and takes about a minute to wake. "plan: starter" keeps it always on.
+# Keep one instance: live matches are held in its memory.
 services:
   - type: web
     name: raja-rani-server
     runtime: node
-    plan: starter
+    plan: free
+    # Near India; pick the same area for the database
+    region: singapore
     numInstances: 1
     buildCommand: npm ci --include=dev && npm run build:server
     startCommand: npm run start:server
-    healthCheckPath: /api/health
-    disk:
-      name: raja-rani-data
-      mountPath: /var/data
-      sizeGB: 1
+    healthCheckPath: /api/health/live
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
         value: "22"
+      # The connection string from https://neon.com
       - key: DATABASE_URL
-        value: file:/var/data/raja-rani.db
+        sync: false
       - key: TRUST_PROXY
         value: "2"
       # Your Vercel address, e.g. https://raja-rani.vercel.app

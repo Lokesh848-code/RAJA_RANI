@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { callServer } from "@/lib/api";
 import { CourtGatePage, GateField, GateLinks, GatePanel } from "@/components/landing/CourtGate";
 import { RoyalEnterButton } from "@/components/landing/RoyalEnterButton";
 
@@ -30,7 +31,7 @@ export default function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await callServer("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, email, password, confirmPassword }),

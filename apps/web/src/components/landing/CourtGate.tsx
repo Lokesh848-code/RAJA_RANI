@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff, X } from "lucide-react";
 import { CornerFlourish } from "@/components/darbar/ornaments";
 import { RoyalLogo } from "@/components/site/RoyalLogo";
 import { cinzel, dmSans } from "@/components/darbar/fonts";
+import { WAKING_TEXT, useServerWaking } from "@/lib/api";
 import { getPref } from "@/lib/prefs";
 import { CourtStage } from "./CourtStage";
 import "./landing.css";
@@ -27,6 +28,7 @@ export function GatePanel({
   close: (() => void) | string;
   children: ReactNode;
 }) {
+  const waking = useServerWaking();
   const closeProps = { "aria-label": "Close and view the palace", className: "rr-medal rr-gate-close" };
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="court-gate-title" className="rr-gate palace-card-in">
@@ -53,6 +55,11 @@ export function GatePanel({
             <span className="rr-ribbon-gem">◆</span>
           </div>
           <p className="rr-gate-sub">{subtitle}</p>
+          {waking && (
+            <p className="rr-gate-note" role="status">
+              {WAKING_TEXT}
+            </p>
+          )}
           {error && (
             <div className="rr-gate-error" role="alert">
               <AlertCircle aria-hidden="true" />

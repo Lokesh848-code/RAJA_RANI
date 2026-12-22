@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CourtGatePage, GateField, GateLinks, GatePanel } from "@/components/landing/CourtGate";
 import { RoyalEnterButton } from "@/components/landing/RoyalEnterButton";
+import { callServer } from "@/lib/api";
 
 /** Ask for a reset link, or (arriving from that link with ?token=) choose a new password. */
 export default function ForgotPasswordPage() {
@@ -28,7 +29,7 @@ export default function ForgotPasswordPage() {
     setError("");
     setBusy(true);
     try {
-      const res = await fetch(url, {
+      const res = await callServer(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

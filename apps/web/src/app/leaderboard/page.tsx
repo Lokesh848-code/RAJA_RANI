@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { callServer } from "@/lib/api";
 import { Crown, Trophy } from "lucide-react";
 import { DarbarShell } from "@/components/darbar/DarbarShell";
 import { RoyalCrest } from "@/components/darbar/RoyalCrest";
@@ -26,7 +27,7 @@ export default function LeaderboardPage() {
     async function fetchLeaderboard() {
       setLoading(true);
       try {
-        const res = await fetch(practice ? "/api/leaderboard?board=practice" : "/api/leaderboard");
+        const res = await callServer(practice ? "/api/leaderboard?board=practice" : "/api/leaderboard");
         const data = await res.json();
         if (data.success) {
           setLeaderboard(data.leaderboard);

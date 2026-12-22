@@ -27,6 +27,9 @@ build/
 .env.production.local
 !.env.example
 
+# Local PostgreSQL (scripts/local-db.mjs)
+/.postgres/
+
 # SQLite Database
 *.db
 *.db-journal

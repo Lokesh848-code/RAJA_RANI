@@ -4,9 +4,9 @@
 We will build a high-performance, robust, and royal-themed real-time multiplayer application based on the traditional South Indian Raja Rani paper chit game.
 The project will be structured as an npm workspaces monorepo:
 - `packages/shared`: Shared TypeScript types, Zod schemas, game constants, role definitions, and socket events.
-- `apps/server`: Node.js + Express + TypeScript + Socket.IO + Prisma + SQLite.
+- `apps/server`: Node.js + Express + TypeScript + Socket.IO + Prisma + PostgreSQL.
 - `apps/web`: Next.js 14+ (App Router) + React + Tailwind CSS + Lucide icons + Socket.io-client.
-- `prisma`: SQLite schema, migrations, seed script.
+- `prisma`: PostgreSQL schema and migrations.
 - `docs`: Architecture, setup, deployment, rules documentation.
 
 ## 2. Core Game Rules & Mechanics (Authoritative Server Engine)
@@ -32,7 +32,7 @@ Traditional paper chit game adapted for 5, 6, and 7 players:
 - Absolute role secrecy: Only the authorized user socket receives their role chit. Public socket payloads only contain masked player statuses.
 
 ## 3. Technology & Database Design
-- Prisma ORM with SQLite file storage (`file:./dev.db`).
+- Prisma ORM with PostgreSQL.
 - Entities:
   - `User`, `Session`, `PasswordResetToken`
   - `Team`, `TeamMembership`
@@ -44,7 +44,7 @@ Traditional paper chit game adapted for 5, 6, and 7 players:
 ## 4. Execution Phases
 - **Phase 1**: Workspace setup, root package.json, npm workspaces, TypeScript configs.
 - **Phase 2**: `packages/shared` - Types, DTOs, Zod schemas, game state machines, and socket contracts.
-- **Phase 3**: Prisma SQLite schema, migrations, seed data.
+- **Phase 3**: Prisma PostgreSQL schema and migrations.
 - **Phase 4**: `apps/server` - Express app, authentication, teams, matchmaking, game engine, Socket.IO gateway, and automated tests (Vitest/Supertest).
 - **Phase 5**: `apps/web` - Next.js frontend, royal aesthetic (rich golds, deep royals, royal cards/chits, animations), dashboard, lobby, game screen, leaderboards, profile, and teams.
 - **Phase 6**: Verification, end-to-end multi-client game test, documentation, and operational guides.

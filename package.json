@@ -13,15 +13,18 @@
     "dev:web": "npm run dev --workspace=@raja-rani/web",
     "build": "npm run build --workspaces",
     "test": "npm run test --workspaces",
+    "db:start": "node scripts/local-db.mjs migrate",
+    "db:stop": "node scripts/local-db.mjs stop",
     "prisma:generate": "npm run prisma:generate --workspace=@raja-rani/server",
     "prisma:migrate": "npm run prisma:migrate --workspace=@raja-rani/server",
     "build:shared": "npm run build --workspace=@raja-rani/shared",
     "build:web": "npm run build:shared && npm run build --workspace=@raja-rani/web",
     "build:server": "npm run build:shared && prisma generate --schema=prisma/schema.prisma && npm run build --workspace=@raja-rani/server",
-    "start:server": "prisma migrate deploy --schema=prisma/schema.prisma && npm run start --workspace=@raja-rani/server"
+    "start:server": "node scripts/apply-migrations.mjs && npm run start --workspace=@raja-rani/server"
   },
   "devDependencies": {
     "concurrently": "^10.0.6",
+    "embedded-postgres": "17.12.0-beta.19",
     "typescript": "^5.4.5"
   },
   "engines": {

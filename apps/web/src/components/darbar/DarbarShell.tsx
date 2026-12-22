@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { User } from "@/context/AuthContext";
+import { WAKING_TEXT, useServerWaking } from "@/lib/api";
 import { DarbarScene } from "./DarbarScene";
 import { DarbarHeader } from "./DarbarHeader";
 import { MandalaRing } from "./ornaments";
@@ -48,10 +49,13 @@ export function DarbarShell({ user, onLogout, sound, entrance = false, variant =
 
 /** Full-screen Darbar loading state. */
 export function DarbarLoading({ text = "Opening the palace doors…" }: { text?: string }) {
+  const waking = useServerWaking();
   return (
     <div className={`darbar darbar--loading ${darbarFontVars}`}>
       <MandalaRing className="darbar-loader" />
-      <p className="darbar-loader-text">{text}</p>
+      <p className="darbar-loader-text" role="status">
+        {waking ? WAKING_TEXT : text}
+      </p>
     </div>
   );
 }

@@ -100,6 +100,11 @@ app.use("/api/players", playersRouter);
 app.use("/api/teams", teamsRouter);
 app.use("/api", gamesRouter);
 
+// For the host's frequent checks: leaves the database alone, so that it can sleep when nobody plays
+app.get("/api/health/live", (_req, res) => {
+  res.json({ status: "running" });
+});
+
 // Health check (also verifies the database)
 app.get("/api/health", async (_req, res) => {
   try {
