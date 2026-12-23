@@ -239,11 +239,15 @@ function Plate(props: CourtHallProps & SeatedPlayer) {
         : isConfirmed
           ? "Confirmed"
           : inLobby
-            ? player.isHost
-              ? "Host"
-              : player.isBot || player.isReady
-                ? "Ready"
-                : "Not ready"
+            ? room.gathering
+              ? player.isConnected
+                ? "Here"
+                : "On the way"
+              : player.isHost
+                ? "Host"
+                : player.isBot || player.isReady
+                  ? "Ready"
+                  : "Not ready"
             : `${player.score} pts`;
 
   const justSwapped = !!swap && (swap.guesserId === player.userId || swap.suspectId === player.userId);

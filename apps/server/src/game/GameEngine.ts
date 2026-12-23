@@ -101,8 +101,10 @@ export interface ActiveRoomState {
   botPace?: BotPace;
   /** Shorter kulukkal for brisk bot matches (ms). */
   kulukkalMs?: number;
-  /** Solo bot match: begins as soon as the host takes their seat. */
+  /** Begins by itself: a solo bot match once its host sits down, a matchmade one once everybody has. */
   autoStart?: boolean;
+  /** Made by matchmaking, with players still on their way to their seats. */
+  gathering?: boolean;
   autoStandIn?: boolean;
   /** Fixed when the match starts: any bot seat makes it a practice match. */
   isPractice?: boolean;
@@ -209,6 +211,7 @@ export class GameEngine {
       isPractice:
         room.state === "LOBBY" ? Array.from(room.players.values()).some((p) => p.isBot) : !!room.isPractice,
       botPace: room.botPace,
+      gathering: room.gathering || undefined,
       autoStandIn: room.autoStandIn,
     };
   }

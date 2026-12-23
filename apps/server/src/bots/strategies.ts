@@ -6,7 +6,7 @@ export type Rng = () => number;
 
 /** Words a player uses to protest their innocence at the table. */
 export const DENIAL_RE =
-  /\b(not me|innocent|wasn'?t me|it isn'?t me|trust me|i swear|not the (chor|thief|rani|prince|mantri)|i'?m no (chor|thief)|i am no (chor|thief)|i'?m (just )?(a |the )?(humble )?(sipahi|senapathi|soldier|commander|guard)|i am (just )?(a |the )?(humble )?(sipahi|senapathi|soldier|commander|guard))\b/i;
+  /\b(not me|innocent|wasn'?t me|it isn'?t me|trust me|i swear|not the (chor|thief|rani|prince|mantri|senapathi|sipahi)|i'?m no (chor|thief)|i am no (chor|thief)|i'?m (just )?(a |the )?(humble )?(sipahi|senapathi|soldier|commander|guard)|i am (just )?(a |the )?(humble )?(sipahi|senapathi|soldier|commander|guard))\b/i;
 
 export function readTell(message: string): RoundTells {
   return { spoke: true, denied: DENIAL_RE.test(message) };

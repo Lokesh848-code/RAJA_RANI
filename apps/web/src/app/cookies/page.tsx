@@ -17,6 +17,7 @@ const ESSENTIAL = [
 const PREFERENCES = [
   ["Sound and motion", "Whether the chimes and the moving courtyard are on.", "1 year"],
   ["Codex bookmark", "The page you marked in the Royal Codex, and when you took the oath.", "1 year"],
+  ["Tutorial", "Remembers that you have seen or skipped it, so it opens only once.", "1 year"],
   ["Returning visitor", "Plays a shorter entrance when you come back.", "1 year"],
 ];
 

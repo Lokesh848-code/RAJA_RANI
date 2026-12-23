@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import { UpdateProfileSchema, ChangePasswordSchema } from "@raja-rani/shared";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma } from "../db";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
@@ -37,15 +38,24 @@ router.patch("/me", requireAuth, async (req: AuthenticatedRequest, res: Response
   try {
     const parseResult = UpdateProfileSchema.safeParse(req.body);
     if (!parseResult.success) {
-      return res.status(400).json({ success: false, error: "Invalid profile data", details: parseResult.error.errors });
+      return res.status(400).json({
+        success: false,
+        error: parseResult.error.errors[0]?.message || "Invalid profile data",
+        details: parseResult.error.errors,
+      });
     }
 
     const { username, avatar } = parseResult.data;
 
     if (username && username !== req.user!.username) {
-      const existing = await prisma.user.findUnique({ where: { username } });
-      if (existing) {
-        return res.status(409).json({ success: false, error: "Username already taken" });
+      // Names are often shown in capitals, so "Meera" and "MEERA" would be the same name to everyone.
+      // The database matches "_" to any letter here, so its finds are compared once more.
+      const similar = await prisma.user.findMany({
+        where: { username: { equals: username, mode: "insensitive" }, id: { not: req.user!.id } },
+        select: { username: true },
+      });
+      if (similar.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+        return res.status(409).json({ success: false, error: "Username is already taken" });
       }
     }
 
@@ -66,6 +76,10 @@ router.patch("/me", requireAuth, async (req: AuthenticatedRequest, res: Response
 
     return res.json({ success: true, message: "Profile updated", player: updatedUser });
   } catch (error) {
+    // Two players asked for the same name at the same moment
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return res.status(409).json({ success: false, error: "Username is already taken" });
+    }
     return res.status(500).json({ success: false, error: "Failed to update profile" });
   }
 });

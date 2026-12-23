@@ -171,6 +171,14 @@
 .hall-stage--tall .hall-plate--6 .hall-speech { left: calc(100% + 8px); }
 .hall-stage--tall .hall-plate--3 .hall-speech { left: auto; right: calc(100% + 8px); }
 .hall-stage--tall :is(.hall-plate--2, .hall-plate--7) .hall-speech { top: calc(100% + 8px); bottom: auto; }
+/* On wide screens the far players speak to the side, clear of the banner, and so does the viewer, whose face is just above */
+.hall-stage--wide :is(.hall-plate--1, .hall-plate--4, .hall-plate--5) .hall-speech { top: 50%; bottom: auto; translate: 0 -50%; }
+.hall-stage--wide :is(.hall-plate--1, .hall-plate--4) .hall-speech { left: calc(100% + 10px); }
+.hall-stage--wide .hall-plate--5 .hall-speech { left: auto; right: calc(100% + 10px); }
+/* … and on phones held sideways, below the buttons in the corners too */
+@media (max-height: 520px) {
+  .hall-stage--wide :is(.hall-plate--4, .hall-plate--5) .hall-speech { top: calc(100% - 6px); translate: 0 0; }
+}
 @keyframes hall-speech-in { from { opacity: 0; transform: translateY(8px) scale(0.85); } }
 
 /* ---------- Folded chits resting on the rosettes ---------- */
@@ -327,7 +335,7 @@
 }
 .hall-face--lg { width: 62px; height: 62px; font-size: 20px; box-shadow: 0 0 0 3px #b98632, 0 4px 10px rgba(60, 20, 0, 0.4); }
 /* The viewer's own plate never slips under the dock */
-.hall-plate.is-self { --half: 118px; top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - 124px)); }
+.hall-plate.is-self { --half: 118px; top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock, 76px) - 48px)); }
 .hall-plate-crown { width: 15px; height: 15px; flex: none; color: var(--gold-highlight); fill: currentColor; }
 .hall-plate-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hall-plate-bot { display: flex; scale: 0.88; transform-origin: 100% 50%; }
@@ -458,6 +466,26 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
 .hall-dock p { font: 500 15px/1.4 var(--font-body); color: var(--ivory-cream); text-wrap: pretty; }
 .hall-dock p strong { color: var(--gold-highlight); font-weight: 700; }
 .hall-dock-actions { display: flex; gap: 8px; flex: none; }
+/* Ready lines look like the speech they turn into */
+.hall-dock:has(.hall-lines) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; padding-right: 12px; }
+.hall-lines { grid-column: 1 / -1; display: flex; gap: 8px; }
+.hall-lines button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 2px solid #c4943c;
+  border-radius: 12px;
+  font: 600 14px/1.2 var(--font-body);
+  white-space: nowrap;
+  color: #3a1a10;
+  background: #fff4d6;
+  transition: background 0.2s, transform 0.15s, opacity 0.2s;
+}
+.hall-lines button:hover:not(:disabled) { background: #fff; transform: translateY(-2px); }
+.hall-lines button:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
+.hall-lines .hall-lines-back { flex: none; display: grid; place-items: center; width: 40px; padding: 0; color: var(--gold-highlight); background: rgba(30, 5, 7, 0.55); }
+.hall-lines .hall-lines-back:hover:not(:disabled) { background: rgba(212, 161, 59, 0.2); }
+.hall-lines-back svg { width: 18px; }
 .hall-mychit {
   flex: none;
   display: grid;
@@ -788,16 +816,20 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   /* Tall phones: the painting sits between the header and the dock */
   .hall { --top: max(calc((100dvh - var(--h)) * 0.62), calc((100dvh - var(--h)) * 0.5)); }
   .hall-stage.is-focused { transform: scale(1.07); }
+  .hall-plate.is-self { top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock, 76px) - 38px)); }
+  .hall-plate:is(.hall-plate--2, .hall-plate--7) { top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock, 76px) - 86px)); }
   .swap-notice { top: calc(var(--top) + var(--h) * 0.605); }
   .hall-top { inset: 8px 8px auto; grid-template-columns: 1fr auto; gap: 6px; }
   .hall-banner { grid-column: 1 / -1; order: 3; width: 100%; max-width: 560px; justify-self: center; padding: 7px 14px 9px; }
 }
 @media (max-width: 700px) {
-  .hall-code { padding: 0 12px; height: 46px; gap: 7px; }
+  .hall-code { padding: 0 8px; height: 46px; gap: 5px; }
   .hall-code span { display: none; }
   .hall-code b { font-size: 15px; }
   .hall-tools { padding: 2px 3px; gap: 0; }
-  .hall-tools button { width: 36px; }
+  /* Up to seven tools share the row with the room code, down to the smallest phones */
+  .hall-tools button { width: clamp(26px, calc((100vw - 142px) / 7), 36px); }
+  .hall-tools .hall-face--tool { width: 28px; height: 28px; max-width: 100%; }
   .hall-timer { font-size: 16px; padding: 0 6px; }
   .hall-banner h1 { font-size: 17px; }
   .hall-banner p { font-size: 13px; }
@@ -807,6 +839,8 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   .swap-pair b { font-size: 16px; }
   .hall-plate { --half: 62px; gap: 6px; padding: 5px 7px 5px 6px; border-radius: 7px; }
   .hall-plate.is-self { padding-left: 5px; }
+  /* Room for "Name as Senapathi" */
+  .hall-plate.is-suspect { --half: 74px; }
   .hall-plate-crown { display: none; }
   .hall-plate-tag { top: -16px; }
   .hall-plate-text b { font-size: 12px; }
@@ -819,6 +853,10 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   .hall-plate.is-self { --half: 78px; }
   .hall-dock { bottom: 8px; width: calc(100vw - 16px); max-width: none; gap: 10px 12px; padding: 10px; flex-wrap: wrap; }
   .hall-dock p { flex: 1 1 0; min-width: 150px; font-size: 14px; }
+  .hall-dock:has(.hall-lines) { gap: 8px 12px; padding-right: 10px; }
+  /* One row that slides sideways, so the table stays in view */
+  .hall-lines { margin: 0 -10px; padding: 2px 10px; overflow-x: auto; scrollbar-width: none; }
+  .hall-lines::-webkit-scrollbar { display: none; }
   .hall-dock-actions { width: 100%; }
   .hall-dock-actions .hall-btn { flex: 1; padding: 0 10px; }
   .hall-mychit { width: 80px; height: 50px; }
@@ -826,6 +864,34 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   .hall-drawer { top: 60px; right: 8px; left: 8px; width: auto; }
   .round-scroll { padding: 20px 16px 16px; }
   .round-scroll li { padding: 6px 4px; }
+}
+/* Short phones: a long announcement reaches the far players' plates, so their words go on the table */
+@media (max-aspect-ratio: 5/4) and (max-height: 720px) {
+  .hall-stage--tall :is(.hall-plate--4, .hall-plate--5) .hall-speech { top: calc(100% + var(--w) * 0.185); bottom: auto; }
+}
+/* ---------- Phones on their side: one slim row above the table and one below ---------- */
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .hall { --top: max(calc(118px - var(--h) * 0.299), min(0px, calc((100dvh - var(--h)) * 0.62))); }
+  .hall-plate:is(.hall-plate--2, .hall-plate--7) { top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock, 60px) - 40px)); }
+  .hall-plate.is-self { top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock, 60px) - 40px)); }
+  .hall-speech { max-width: 140px; padding: 5px 9px; font-size: 12px; }
+  .hall-stage--wide .hall-plate--1 .hall-speech { left: 50%; top: auto; bottom: calc(100% + 13px); translate: -50% 0; }
+  .hall-top { inset: 6px 8px auto; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .hall-code { padding: 0 10px; height: 44px; }
+  .hall-code span { display: none; }
+  .hall-tools { padding: 2px 4px; gap: 0; }
+  .hall-tools button { width: 36px; }
+  .hall-banner { justify-self: center; width: auto; max-width: 100%; padding: 4px 14px 5px; }
+  .hall-banner h1 { font-size: 14px; }
+  .hall-banner p { margin-top: 0; font-size: 12px; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .hall-dock { bottom: 6px; max-width: calc(100vw - 16px); gap: 12px; padding: 6px 10px 6px 8px; flex-wrap: nowrap; }
+  .hall-dock:has(.hall-lines) { width: calc(100vw - 16px); grid-template-columns: auto minmax(210px, 1fr) minmax(0, max-content); gap: 12px; }
+  .hall-dock p { font-size: 13px; line-height: 1.3; }
+  .hall-dock-actions { width: auto; }
+  .hall-mychit { width: 72px; height: 46px; }
+  .hall-lines { grid-column: auto; margin: 0; padding: 2px 0; overflow-x: auto; scrollbar-width: none; }
+  .hall-lines::-webkit-scrollbar { display: none; }
+  .hall-lines button { font-size: 13px; padding: 0 11px; }
 }
 @media (max-width: 860px), (max-aspect-ratio: 1/1) {
   .crown-inner { padding: 22px 14px 28px; }

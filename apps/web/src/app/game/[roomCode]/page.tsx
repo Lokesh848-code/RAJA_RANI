@@ -8,6 +8,8 @@ import { useSocket } from "@/hooks/useSocket";
 import { DarbarLoading } from "@/components/darbar/DarbarShell";
 import { darbarFontVars } from "@/components/darbar/fonts";
 import { CourtHall, useHallMode } from "@/components/hall/CourtHall";
+import { QuickLines } from "@/components/hall/QuickLines";
+import { dockHeight } from "@/components/hall/dockHeight";
 import { RoundScroll } from "@/components/hall/RoundScroll";
 import { SwapNotice, swapOf, type ChitSwap } from "@/components/hall/SwapNotice";
 import { Coronation, rankPlayers } from "@/components/hall/Coronation";
@@ -26,6 +28,7 @@ import { AvatarPicker } from "@/components/avatar/AvatarPicker";
 import { BotCrest } from "@/components/bots/BotCrest";
 import { WaitingRoomBots } from "@/components/bots/WaitingRoomBots";
 import { RoleClimaxOverlay3D, ClimaxType } from "@/components/game/RoleClimaxOverlay3D";
+import { PracticeCourt } from "@/components/tutorial/PracticeCourt";
 import { sounds } from "@/lib/soundEffects";
 import type { KulukkalShuffle3DProps } from "@/components/game/KulukkalShuffle3D";
 
@@ -49,7 +52,7 @@ const formatTime = (ts: string) => {
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? ts : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
-import { Bot, Check, Copy, Crown, LogOut, MessageSquare, Send, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { Bot, Check, CircleHelp, Copy, Crown, LogOut, MessageSquare, Send, Trophy, Volume2, VolumeX, X } from "lucide-react";
 
 export default function GameScreen() {
   const { roomCode } = useParams<{ roomCode: string }>();
@@ -84,10 +87,11 @@ export default function GameScreen() {
   const lastSwapKey = useRef<string | null | undefined>(undefined);
   const [climaxAvatar, setClimaxAvatar] = useState<string>();
   const [climaxMessage, setClimaxMessage] = useState<string | undefined>(undefined);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => sounds.getMuted());
   const [chitOpen, setChitOpen] = useState(false);
   const [drawer, setDrawer] = useState<"standings" | "chat" | "bots" | "portrait" | null>(null);
   const [unread, setUnread] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const chatEnd = useRef<HTMLLIElement>(null);
   const drawerRef = useRef(drawer);
   drawerRef.current = drawer;
@@ -188,6 +192,21 @@ export default function GameScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The practice table must never cost anyone their turn
+  const myTurn = !!user && roomState?.currentGuesserId === user.id;
+  const closeTutorial = useCallback(() => setTutorialOpen(false), []);
+  useEffect(() => {
+    if (myTurn) closeTutorial();
+  }, [myTurn, closeTutorial]);
+  // Shuffles and grand moments missed meanwhile are not replayed on return
+  useEffect(() => {
+    if (!tutorialOpen) return;
+    return () => {
+      setActiveKulukkal(null);
+      setClimaxType(null);
+    };
+  }, [tutorialOpen]);
+
   const closeKulukkal = useCallback(() => setActiveKulukkal(null), []);
   const closeClimax = useCallback(() => setClimaxType(null), []);
 
@@ -227,7 +246,7 @@ export default function GameScreen() {
 
     socket.on("room:chat", (msg) => {
       setMessages((prev) => [...prev.slice(-30), msg]);
-      if (drawerRef.current !== "chat") setUnread(true);
+      if (drawerRef.current !== "chat" && msg.userId !== user.id) setUnread(true);
       // Newest last: phones only have room for one speaker at a time
       setSpeech(({ [msg.userId]: _before, ...rest }) => ({ ...rest, [msg.userId]: msg.message }));
       clearTimeout(speechTimers.current[msg.userId]);
@@ -334,6 +353,7 @@ export default function GameScreen() {
   const guide = () => {
     if (swapNotice) return <strong>{swapNotice}</strong>;
     if (inLobby) {
+      if (roomState.gathering) return "The match begins as soon as everyone has arrived.";
       if (seatsLeft > 0) {
         return (
           <>
@@ -359,6 +379,9 @@ export default function GameScreen() {
     }
     return "The round is settled.";
   };
+
+  // The practice table stands in for this one; the match goes on behind it
+  if (tutorialOpen) return <PracticeCourt onClose={closeTutorial} doneLabel="Back to the match" />;
 
   return (
     <div className={`darbar darbar-game hall ${darbarFontVars}`}>
@@ -407,7 +430,7 @@ export default function GameScreen() {
             {activeKulukkal
               ? "The chits are shaken before every round."
               : roomState.lastAnnouncement ||
-                `${roomState.players.length} of ${roomState.maxPlayers} members have taken their seats.`}
+                `${roomState.players.filter((p) => !roomState.gathering || p.isConnected).length} of ${roomState.maxPlayers} members have taken their seats.`}
           </p>
         </div>
 
@@ -446,6 +469,9 @@ export default function GameScreen() {
           >
             <MessageSquare />
           </button>
+          <button type="button" onClick={() => setTutorialOpen(true)} title="How to play" aria-label="How to play">
+            <CircleHelp />
+          </button>
           <button type="button" onClick={handleToggleMute} title={isMuted ? "Turn sound on" : "Mute sound"} aria-label={isMuted ? "Turn sound on" : "Mute sound"}>
             {isMuted ? <VolumeX /> : <Volume2 />}
           </button>
@@ -462,7 +488,7 @@ export default function GameScreen() {
       )}
 
       {!activeKulukkal && !finished && (
-        <div className="hall-panel hall-dock">
+        <div ref={dockHeight} className="hall-panel hall-dock">
           {myChit && !inLobby && (
             <button
               type="button"
@@ -484,7 +510,7 @@ export default function GameScreen() {
             </button>
           )}
           <p>{guide()}</p>
-          {(isMyTurnToReveal || inLobby) && (
+          {(isMyTurnToReveal || (inLobby && !roomState.gathering)) && (
             <div className="hall-dock-actions">
               {isMyTurnToReveal && (
                 <button type="button" className="hall-btn hall-btn--gold" onClick={handleRevealRoyal}>
@@ -508,6 +534,7 @@ export default function GameScreen() {
               )}
             </div>
           )}
+          <QuickLines room={roomState} myUserId={user?.id} onSay={(line) => socket?.emit("room:send-chat", line)} />
         </div>
       )}
 

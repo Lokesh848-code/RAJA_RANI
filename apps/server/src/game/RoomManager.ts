@@ -16,6 +16,7 @@ export interface CreateRoomOptions {
   kulukkalMs?: number;
   autoStart?: boolean;
   autoStandIn?: boolean;
+  gathering?: boolean;
 }
 
 export class RoomManager {
@@ -78,7 +79,7 @@ export class RoomManager {
       isHost: true,
       isReady: true,
       score: 0,
-      isConnected: true,
+      isConnected: !options.gathering,
     };
 
     const roomState: ActiveRoomState = {
@@ -95,6 +96,7 @@ export class RoomManager {
       kulukkalMs: options.kulukkalMs,
       autoStart: options.autoStart,
       autoStandIn: options.autoStandIn ?? false,
+      gathering: options.gathering,
     };
 
     this.rooms.set(roomCode, roomState);
@@ -142,7 +144,8 @@ export class RoomManager {
     const existingPlayer = room.players.get(user.id);
     if (existingPlayer) {
       existingPlayer.isConnected = true;
-      existingPlayer.avatar = user.avatar; // they may have changed portrait since
+      existingPlayer.username = user.username; // they may have changed name or portrait since
+      existingPlayer.avatar = user.avatar;
       // Back from a drop: take the seat back from the stand-in bot
       if (existingPlayer.isStandIn) {
         existingPlayer.isBot = false;
@@ -155,15 +158,17 @@ export class RoomManager {
       return room;
     }
 
+    // Matchmaking seats people who asked to play, before they reach the table
+    const isReady = !!room.gathering;
     const newPlayer: ActivePlayerState = {
       userId: user.id,
       playerCode: user.playerCode,
       username: user.username,
       avatar: user.avatar,
       isHost: false,
-      isReady: false,
+      isReady,
       score: 0,
-      isConnected: true,
+      isConnected: !room.gathering,
     };
 
     room.players.set(user.id, newPlayer);
@@ -179,11 +184,11 @@ export class RoomManager {
             userId: user.id,
           },
         },
-        update: { isReady: false, status: "ACTIVE" },
+        update: { isReady, status: "ACTIVE" },
         create: {
           gameRoomId: dbRoom.id,
           userId: user.id,
-          isReady: false,
+          isReady,
           status: "ACTIVE",
         },
       });
@@ -338,7 +343,7 @@ export class RoomManager {
   public listPublicRooms(): { roomCode: string; maxPlayers: number; currentPlayers: number; hostUsername: string }[] {
     const list: { roomCode: string; maxPlayers: number; currentPlayers: number; hostUsername: string }[] = [];
     for (const room of this.rooms.values()) {
-      if (!room.isPrivate && room.state === "LOBBY") {
+      if (!room.isPrivate && room.state === "LOBBY" && !room.gathering) {
         const host = room.players.get(room.hostId);
         list.push({
           roomCode: room.roomCode,

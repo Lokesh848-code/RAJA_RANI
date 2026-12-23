@@ -60,10 +60,10 @@ export function DarbarScene({ entrance = true, variant = "hall" }: { entrance?: 
       <div className="darbar-plane darbar-plane--hall">
         <div className="darbar-stage">
           <picture>
-            <source media="(orientation: portrait)" srcSet="/images/darbar/darbar-hall-mobile.webp" type="image/webp" />
-            <source srcSet="/images/darbar/darbar-hall-desktop.avif" type="image/avif" />
+            <source media="(orientation: portrait)" srcSet="/images/darbar/darbar-hall-mobile.webp?v=2" type="image/webp" />
+            <source srcSet="/images/darbar/darbar-hall-desktop.avif?v=2" type="image/avif" />
             <img
-              src="/images/darbar/darbar-hall-desktop.webp"
+              src="/images/darbar/darbar-hall-desktop.webp?v=2"
               alt=""
               className="darbar-hall-img"
               decoding="async"
@@ -101,7 +101,7 @@ export function DarbarScene({ entrance = true, variant = "hall" }: { entrance?: 
       <div className="darbar-plane darbar-plane--doors">
         <div className="darbar-stage">
           <img src="/images/darbar/darbar-door-left.webp" alt="" className="darbar-door darbar-door--left" loading="lazy" decoding="async" />
-          <img src="/images/darbar/darbar-door-right.webp" alt="" className="darbar-door darbar-door--right" loading="lazy" decoding="async" />
+          <img src="/images/darbar/darbar-door-right.webp?v=2" alt="" className="darbar-door darbar-door--right" loading="lazy" decoding="async" />
         </div>
       </div>
 

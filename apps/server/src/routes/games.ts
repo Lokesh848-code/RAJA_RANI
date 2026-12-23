@@ -171,7 +171,8 @@ router.post("/rooms/:roomCode/leave", requireAuth, async (req: AuthenticatedRequ
   }
 });
 
-// Matchmaking
+// Matchmaking. The lobby repeats this call every few seconds while the player waits:
+// it keeps their place in the line, and answers with the room once a table is ready.
 router.post("/matchmaking/join", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const groupSize = Number(req.body.groupSize) || 5;
@@ -179,7 +180,7 @@ router.post("/matchmaking/join", requireAuth, async (req: AuthenticatedRequest, 
       return res.status(400).json({ success: false, error: "Group size must be 5, 6, or 7" });
     }
 
-    const result = matchmaking.enqueue(
+    const result = await matchmaking.seek(
       {
         id: req.user!.id,
         username: req.user!.username,
@@ -189,21 +190,24 @@ router.post("/matchmaking/join", requireAuth, async (req: AuthenticatedRequest, 
       groupSize
     );
 
-    const status = matchmaking.getQueueStatus(req.user!.id);
-
+    if (result.kind === "seated-elsewhere") {
+      return res.status(409).json({ success: false, error: "You already have a seat at another table" });
+    }
     return res.json({
       success: true,
-      matched: result.matched,
-      status,
+      matched: result.kind === "matched",
+      roomCode: result.kind === "matched" ? result.roomCode : undefined,
+      status: result.kind === "waiting" ? result.status : { inQueue: false },
     });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, error: error.message || "Matchmaking error" });
+  } catch (error) {
+    console.error("Matchmaking error:", error);
+    return res.status(500).json({ success: false, error: "Matchmaking error" });
   }
 });
 
 router.post("/matchmaking/cancel", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    matchmaking.dequeue(req.user!.id);
+    matchmaking.cancel(req.user!.id);
     return res.json({ success: true, message: "Removed from matchmaking queue" });
   } catch (error) {
     return res.status(500).json({ success: false, error: "Failed to cancel matchmaking" });

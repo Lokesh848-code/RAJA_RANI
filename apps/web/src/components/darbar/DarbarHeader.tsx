@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Check, Copy, LogOut, Settings, Swords, Trophy, Users } from "lucide-react";
-import { isAvatarId } from "@raja-rani/shared";
+import { BookOpen, Check, Copy, LogOut, Settings, Swords, Trophy, UserRound, Users } from "lucide-react";
 import type { User } from "@/context/AuthContext";
 import { PlayerAvatar } from "@/components/avatar/PlayerAvatar";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -12,7 +11,7 @@ import { TrumpetIcon, TurbanIcon } from "./ornaments";
 import { spawnRipple } from "./RoyalButton";
 
 interface DarbarHeaderProps {
-  /** Without a user the header offers Log In / Sign Up instead of the medallions. */
+  /** Without a user the header offers Log In / Sign Up instead of the settings. */
   user: User | null;
   onLogout: () => void;
   soundOn: boolean;
@@ -27,7 +26,7 @@ const NAV = [
   { href: "/rules", label: "Codex", Icon: BookOpen },
 ];
 
-/** Ribbon navigation (top-left) and the royal medallion cluster (top-right). */
+/** Ribbon navigation (top-left) and one settings medallion (top-right): profile, sound and leaving. */
 export function DarbarHeader({ user, onLogout, soundOn, onToggleSound, onChime }: DarbarHeaderProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -35,7 +34,7 @@ export function DarbarHeader({ user, onLogout, soundOn, onToggleSound, onChime }
   const popRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
-  // Close the profile card on outside click or Escape
+  // Close the settings card on outside click or Escape
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -97,8 +96,9 @@ export function DarbarHeader({ user, onLogout, soundOn, onToggleSound, onChime }
         <button
           ref={btnRef}
           type="button"
-          className="darbar-medallion darbar-medallion--profile"
-          aria-label={`Royal profile: ${user.username}`}
+          className={`darbar-medallion ${open || pathname === "/profile" ? "is-on" : ""}`}
+          aria-label="Settings"
+          title="Settings"
           aria-haspopup="dialog"
           aria-expanded={open}
           onPointerDown={spawnRipple}
@@ -107,51 +107,48 @@ export function DarbarHeader({ user, onLogout, soundOn, onToggleSound, onChime }
             setOpen((o) => !o);
           }}
         >
-          {isAvatarId(user.avatar) ? (
-            <PlayerAvatar avatar={user.avatar} username={user.username} className="darbar-medallion-face" />
-          ) : (
-            <TurbanIcon className="w-6 h-6" />
-          )}
-        </button>
-        <Link
-          href="/profile"
-          className={`darbar-medallion ${pathname === "/profile" ? "is-on" : ""}`}
-          aria-label="Royal settings and profile"
-          aria-current={pathname === "/profile" ? "page" : undefined}
-          onPointerEnter={() => onChime()}
-        >
-          <Settings className="w-5 h-5" aria-hidden="true" />
-        </Link>
-        <button
-          type="button"
-          className={`darbar-medallion ${soundOn ? "is-on" : ""}`}
-          aria-label={soundOn ? "Mute royal chimes" : "Play royal chimes"}
-          aria-pressed={soundOn}
-          onPointerDown={spawnRipple}
-          onClick={onToggleSound}
-        >
-          <TrumpetIcon className="w-6 h-6" muted={!soundOn} />
+          <Settings className="w-6 h-6" aria-hidden="true" />
         </button>
 
         {open && (
-          <div ref={popRef} className="darbar-profile-card" role="dialog" aria-label="Player card">
-            <PlayerAvatar avatar={user.avatar} username={user.username} className="darbar-profile-avatar" />
-            <p className="darbar-profile-name">{user.username}</p>
-            <button type="button" className="darbar-seal" onClick={copyCode} aria-label={`Copy player code ${user.playerCode}`}>
-              <span className="darbar-seal-code">{user.playerCode}</span>
-              {copied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-            </button>
+          <div ref={popRef} className="darbar-profile-card" role="dialog" aria-label="Settings">
+            <div className="darbar-profile-who">
+              <PlayerAvatar avatar={user.avatar} username={user.username} className="darbar-profile-avatar" />
+              <div>
+                <p className="darbar-profile-name">{user.username}</p>
+                <button type="button" className="darbar-seal" onClick={copyCode} aria-label={`Copy player code ${user.playerCode}`}>
+                  <span className="darbar-seal-code">{user.playerCode}</span>
+                  {copied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
             <span className="sr-only" aria-live="polite">
               {copied ? "Player code copied" : ""}
             </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundOn}
+              aria-label="Sound"
+              className="darbar-profile-link darbar-profile-sound"
+              onClick={onToggleSound}
+            >
+              <TrumpetIcon className="w-5 h-5" muted={!soundOn} />
+              <span>Sound</span>
+              <span className="darbar-profile-state">{soundOn ? "On" : "Off"}</span>
+              <span className="darbar-switch" aria-hidden="true" />
+            </button>
             <div className="darbar-profile-links">
-              <Link href="/profile#portrait" className="darbar-profile-link darbar-profile-link--wide" onClick={() => setOpen(false)}>
-                <TurbanIcon className="w-4 h-4" /> Change portrait
+              <Link href="/profile" className="darbar-profile-link" onClick={() => setOpen(false)}>
+                <UserRound className="w-4 h-4" aria-hidden="true" /> My profile
               </Link>
-              <Link href="/leaderboard" className="darbar-profile-link">
+              <Link href="/profile#portrait" className="darbar-profile-link" onClick={() => setOpen(false)}>
+                <TurbanIcon className="w-4 h-4" /> Portrait
+              </Link>
+              <Link href="/leaderboard" className="darbar-profile-link" onClick={() => setOpen(false)}>
                 <Trophy className="w-4 h-4" aria-hidden="true" /> Leaderboard
               </Link>
-              <Link href="/teams" className="darbar-profile-link">
+              <Link href="/teams" className="darbar-profile-link" onClick={() => setOpen(false)}>
                 <Users className="w-4 h-4" aria-hidden="true" /> Teams
               </Link>
             </div>

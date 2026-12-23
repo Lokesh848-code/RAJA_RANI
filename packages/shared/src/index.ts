@@ -258,12 +258,14 @@ export const CreateAiMatchSchema = z
 export type CreateAiMatchInput = z.infer<typeof CreateAiMatchSchema>;
 
 // User & Auth Schemas
+export const UsernameSchema = z
+  .string()
+  .min(3, "Username must be at least 3 characters")
+  .max(20, "Username must be at most 20 characters")
+  .regex(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores");
+
 export const RegisterSchema = z.object({
-  username: z
-    .string()
-    .min(3, "Username must be at least 3 characters")
-    .max(20, "Username must be at most 20 characters")
-    .regex(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores"),
+  username: UsernameSchema,
   email: z.string().email("Invalid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
   confirmPassword: z.string().min(6),
@@ -278,7 +280,7 @@ export const LoginSchema = z.object({
 });
 
 export const UpdateProfileSchema = z.object({
-  username: z.string().min(3).max(20).optional(),
+  username: UsernameSchema.optional(),
   avatar: z.string().refine(isAvatarId, "Choose one of the court portraits").optional(),
 });
 
@@ -388,6 +390,8 @@ export interface RoomStateView {
   botPace?: BotPace;
   /** Disconnected humans are replaced by a stand-in bot after the grace period. */
   autoStandIn?: boolean;
+  /** Made by matchmaking: the match begins by itself once everybody has reached the table. */
+  gathering?: boolean;
 }
 
 export interface KulukkalInfo {
@@ -402,6 +406,8 @@ export const GAME_TIMINGS = {
   kulukkalMs: 7000,
   roundReviewMs: 6500,
   turnMs: 30000,
+  /** How long a matchmade table waits for everybody to arrive. */
+  gatherMs: 25000,
 } as const;
 
 // Private Player Chit - only sent securely to the specific player!

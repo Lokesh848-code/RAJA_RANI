@@ -1,21 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { copyToClipboard } from "@/lib/clipboard";
-import { AlertCircle, Check, Copy, Lock, Play, RefreshCw, Users } from "lucide-react";
+import { AlertCircle, Check, CircleHelp, Copy, Lock, Play, RefreshCw, Users } from "lucide-react";
 import { DarbarShell, DarbarLoading } from "@/components/darbar/DarbarShell";
 import { RoyalHero } from "@/components/darbar/RoyalCrest";
-import { RoyalCard } from "@/components/darbar/RoyalCard";
+import { RoyalCard, type CardFold } from "@/components/darbar/RoyalCard";
 import { RoyalButton } from "@/components/darbar/RoyalButton";
 import { MandalaRing } from "@/components/darbar/ornaments";
 import { useDarbarSound } from "@/components/darbar/useDarbarSound";
 import { PlayWithAiCard } from "@/components/bots/PlayWithAiCard";
+import { getPref } from "@/lib/prefs";
+import { useMatchmaking } from "@/lib/useMatchmaking";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+
+/** Players with this many matches behind them are not shown the tutorial unasked. */
+const KNOWS_THE_GAME = 3;
 
 export default function LobbyPage() {
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, stats, loading: authLoading, logout } = useAuth();
   const sound = useDarbarSound();
   const [copiedCode, setCopiedCode] = useState(false);
   const [refreshSpin, setRefreshSpin] = useState(false);
@@ -32,12 +38,41 @@ export default function LobbyPage() {
   const [isPrivate, setIsPrivate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  // The message sits above the cards, which may be scrolled past it
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
-  // Matchmaking
-  const [matchmakingSize, setMatchmakingSize] = useState<number | null>(null);
-  const [inQueue, setInQueue] = useState(false);
-  const [queueCount, setQueueCount] = useState(0);
+  // Where the cards are stacked they sit behind square tiles, and one opens at a time
+  const stacked = useMediaQuery("(max-width: 1023px)");
+  const [openCard, setOpenCard] = useState<string | null>(null);
+  const foldOf = (id: string, label: string, badge?: string): CardFold | undefined =>
+    stacked
+      ? {
+          open: openCard === id,
+          onToggle: () => {
+            sound.chime(true);
+            setError("");
+            setOpenCard((now) => (now === id ? null : id));
+          },
+          label,
+          badge,
+        }
+      : undefined;
+  // The card just opened is brought into view, as it opens below the tiles
+  useEffect(() => {
+    const card = openCard && stacked && document.querySelector(`.darbar-slot-${openCard}`);
+    if (!card) return;
+    const { top, bottom, height } = card.getBoundingClientRect();
+    if (top >= 0 && bottom <= window.innerHeight) return;
+    card.scrollIntoView({
+      block: height > window.innerHeight - 24 ? "start" : "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }, [openCard, stacked]);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -45,27 +80,55 @@ export default function LobbyPage() {
     }
   }, [authLoading, user, router]);
 
-  const fetchRooms = async () => {
-    if (!user) return;
-    setLoadingRooms(true);
+  // First visit: straight to the practice table, where the game is explained
+  const [learning, setLearning] = useState(false);
+  const isNewcomer = !!user && !!stats && stats.gamesPlayed < KNOWS_THE_GAME;
+  useEffect(() => {
+    if (!isNewcomer || getPref("rr-tutorial")) return;
+    setLearning(true);
+    router.push("/tutorial");
+  }, [isNewcomer, router]);
+
+  /** Refreshes the open courts, and answers with the match this player is still in, if any. */
+  const fetchRooms = async (quiet = false): Promise<string | null> => {
+    if (!user) return null;
+    if (!quiet) setLoadingRooms(true);
     try {
       const res = await fetch("/api/rooms");
       const data = await res.json();
       if (data.success) {
         setPublicRooms(data.rooms);
         setActiveRoomCode(data.activeRoomCode ?? null);
+        return data.activeRoomCode ?? null;
       }
     } catch (e) {
       console.error(e);
     } finally {
       setLoadingRooms(false);
     }
+    return null;
   };
 
+  const matchmaking = useMatchmaking({
+    onMatch: (roomCode) => {
+      sound.chime(true);
+      router.push(`/game/${roomCode}`);
+    },
+    onRefused: async (reason) => {
+      // In a match already? The way back to it says more than an error would
+      if (!(await fetchRooms(true))) setError(reason);
+    },
+  });
+
   useEffect(() => {
-    if (user) {
-      fetchRooms();
-    }
+    if (!user) return;
+    fetchRooms();
+    // Coming back to this tab: a match may have begun or ended elsewhere
+    const onReturn = () => {
+      if (document.visibilityState === "visible") fetchRooms(true);
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
   }, [user?.id]);
 
   // Create Room
@@ -124,35 +187,36 @@ export default function LobbyPage() {
     }
   };
 
-  // Matchmaking Queue
-  const toggleMatchmaking = async (size: number) => {
-    if (!user) return;
+  // Play now: a table of AI players that begins as soon as this player sits down
+  const playNow = async () => {
+    if (!user || starting) return;
+    sound.chime(true);
+    setStarting(true);
     setError("");
 
-    if (inQueue) {
-      // Cancel
-      await fetch("/api/matchmaking/cancel", {
+    try {
+      // A seat found by matchmaking later would pull the player out of this match
+      await matchmaking.stop();
+      const res = await fetch("/api/ai-matches", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "SOLO", maxPlayers: 5 }),
       });
-      setInQueue(false);
-      setMatchmakingSize(null);
-    } else {
-      setInQueue(true);
-      setMatchmakingSize(size);
-      try {
-        const res = await fetch("/api/matchmaking/join", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ groupSize: size }),
-        });
-        const data = await res.json();
-        if (data.success && data.status) {
-          setQueueCount(data.status.totalInQueue || 1);
-        }
-      } catch (err: any) {
-        setError("Matchmaking error");
-        setInQueue(false);
+
+      const data = await res.json();
+      // A match began in another tab since this page loaded: offer the way back to it
+      if (res.status === 409 && (await fetchRooms(true))) {
+        setStarting(false);
+        return;
       }
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not start a match");
+      }
+
+      router.push(`/game/${data.roomCode}`);
+    } catch (err: any) {
+      setError(err.message || "Could not start a match");
+      setStarting(false);
     }
   };
 
@@ -174,10 +238,37 @@ export default function LobbyPage() {
   if (authLoading || !user) {
     return <DarbarLoading />;
   }
+  if (learning) return <DarbarLoading text="Setting the practice table…" />;
 
   return (
     <DarbarShell user={user} onLogout={() => logout()} sound={sound} entrance variant="hall">
         <RoyalHero />
+
+        {activeRoomCode ? (
+          <div className="darbar-return" role="status">
+            <p>
+              Your match in court <strong>{activeRoomCode}</strong> is still being played.
+            </p>
+            <Link href={`/game/${activeRoomCode}`} className="darbar-btn darbar-btn--decree">
+              Return to your seat
+            </Link>
+          </div>
+        ) : (
+          <div className="darbar-play darbar-rise" style={{ ["--i" as string]: 1 }}>
+            <RoyalButton variant="decree" onClick={playNow} disabled={starting} aria-describedby="play-note">
+              {starting ? <MandalaRing className="darbar-btn-spinner" /> : <Play aria-hidden="true" />}
+              {starting ? "Setting the table…" : "Play now"}
+            </RoyalButton>
+            <p id="play-note">You and 4 AI players. No waiting.</p>
+          </div>
+        )}
+
+        {error && (
+          <div ref={alertRef} className="darbar-alert" role="alert">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
 
         {/* Welcome strip */}
         <div className="darbar-welcome darbar-rise" style={{ ["--i" as string]: 1 }}>
@@ -198,25 +289,10 @@ export default function LobbyPage() {
           <span className="sr-only" aria-live="polite">
             {copiedCode ? "Player code copied" : ""}
           </span>
+          <Link href="/tutorial" className="darbar-howto">
+            <CircleHelp className="w-4 h-4" aria-hidden="true" /> How to play
+          </Link>
         </div>
-
-        {activeRoomCode && (
-          <div className="darbar-return" role="status">
-            <p>
-              Your match in court <strong>{activeRoomCode}</strong> is still being played.
-            </p>
-            <Link href={`/game/${activeRoomCode}`} className="darbar-btn darbar-btn--decree">
-              Return to your seat
-            </Link>
-          </div>
-        )}
-
-        {error && (
-          <div className="darbar-alert" role="alert">
-            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{error}</span>
-          </div>
-        )}
 
         <div className="darbar-grid">
           {/* Top-left: Host a Match */}
@@ -227,6 +303,7 @@ export default function LobbyPage() {
             title="Host a Match"
             subtitle="Establish your own royal court."
             headingId="host-heading"
+            fold={foldOf("host", "Host a Match")}
             onHover={() => sound.chime()}
           >
             <form onSubmit={handleCreateRoom} className="darbar-form">
@@ -280,6 +357,7 @@ export default function LobbyPage() {
             title="Join Private Room"
             subtitle="Enter an existing kingdom."
             headingId="join-heading"
+            fold={foldOf("join", "Join Room")}
             onHover={() => sound.chime()}
           >
             <form onSubmit={handleJoinByCode} className="darbar-form">
@@ -321,26 +399,38 @@ export default function LobbyPage() {
             title="Quick Matchmaking"
             subtitle="Compete with players across the kingdom in 5, 6, or 7-player variants."
             headingId="match-heading"
+            fold={foldOf(
+              "match",
+              "Quick Match",
+              matchmaking.found ? "Ready!" : matchmaking.size ? `${matchmaking.waiting} of ${matchmaking.size}` : undefined
+            )}
             onHover={() => sound.chime()}
           >
-            {inQueue && (
+            {matchmaking.size && (
               <div className="darbar-queue" role="status">
                 <MandalaRing className="darbar-queue-ring" />
-                <span className="darbar-shimmer-text">Searching for court rivals… ({queueCount})</span>
+                <span className="darbar-shimmer-text">
+                  {matchmaking.found
+                    ? "Your rivals are here! To the table…"
+                    : `Searching for court rivals… (${matchmaking.waiting} of ${matchmaking.size})`}
+                </span>
               </div>
             )}
             <div className="darbar-tiles">
               {[5, 6, 7].map((size) => {
-                const queued = inQueue && matchmakingSize === size;
+                const queued = matchmaking.size === size;
                 return (
                   <RoyalButton
                     key={size}
                     variant="tile"
                     aria-pressed={queued}
                     className={queued ? "is-queued" : ""}
+                    disabled={matchmaking.found}
                     onClick={() => {
                       sound.chime(true);
-                      toggleMatchmaking(size);
+                      setError("");
+                      if (queued) matchmaking.stop();
+                      else matchmaking.start(size);
                     }}
                   >
                     {queued && <MandalaRing className="darbar-tile-ring" />}
@@ -353,7 +443,7 @@ export default function LobbyPage() {
           </RoyalCard>
 
           {/* Play with AI Bots: solo or mixed with friends */}
-          <PlayWithAiCard index={6} onChime={sound.chime} />
+          <PlayWithAiCard index={6} onChime={sound.chime} fold={foldOf("ai", "AI Bots")} />
 
           {/* Bottom-right: Open Royal Courts */}
           <RoyalCard
@@ -363,6 +453,7 @@ export default function LobbyPage() {
             title="Open Royal Courts"
             subtitle="Join a public court awaiting nobles."
             headingId="courts-heading"
+            fold={foldOf("courts", "Open Courts", publicRooms.length ? `${publicRooms.length} open` : undefined)}
             onHover={() => sound.chime()}
             action={
               <RoyalButton

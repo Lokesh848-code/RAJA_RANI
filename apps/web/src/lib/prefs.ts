@@ -9,7 +9,7 @@
 const CONSENT = "rr-consent";
 const YEAR = 60 * 60 * 24 * 365;
 export type Consent = "all" | "essential";
-export const PREF_KEYS = ["rr-sound", "rr-motion", "rr-visited", "rr-bookmark", "rr-oath"] as const;
+export const PREF_KEYS = ["rr-sound", "rr-motion", "rr-visited", "rr-bookmark", "rr-oath", "rr-tutorial"] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 /** Fired when the choice changes, so the notice and the cookies page stay in step. */
 export const CONSENT_EVENT = "rr-consent-change";
@@ -21,6 +21,7 @@ const LEGACY: Record<PrefKey, string> = {
   "rr-visited": "rr-visited",
   "rr-bookmark": "raja-rani:codex-bookmark",
   "rr-oath": "raja-rani:codex-oath",
+  "rr-tutorial": "rr-tutorial",
 };
 
 function readCookie(name: string): string | null {

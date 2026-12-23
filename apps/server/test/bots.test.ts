@@ -126,6 +126,15 @@ describe("bot deduction", () => {
     for (const l of LINES.banter) expect(readTell(l).denied).toBe(false);
   });
 
+  it("reads the table's ready line \"I am not the …!\" as a protest, whichever title is hunted", () => {
+    for (const title of ["Rani", "Prince", "Mantri", "Senapathi", "Sipahi", "Chor"]) {
+      expect(readTell(`I am not the ${title}!`).denied).toBe(true);
+    }
+    for (const line of ["You will never guess!", "Meera is the Rani!", "Choose carefully!"]) {
+      expect(readTell(line).denied).toBe(false);
+    }
+  });
+
   it("HARD bots carry no tell: they talk alike whatever chit they hold", () => {
     const rng = seeded(11);
     const rate = (holds: boolean) => {

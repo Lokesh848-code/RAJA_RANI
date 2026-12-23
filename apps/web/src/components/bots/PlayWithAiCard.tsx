@@ -16,7 +16,7 @@ import {
   type BotPace,
   type BotSeatConfig,
 } from "@raja-rani/shared";
-import { RoyalCard } from "@/components/darbar/RoyalCard";
+import { RoyalCard, type CardFold } from "@/components/darbar/RoyalCard";
 import { RoyalButton } from "@/components/darbar/RoyalButton";
 import { MandalaRing } from "@/components/darbar/ornaments";
 
@@ -54,10 +54,12 @@ export function PlayWithAiCard({
   index,
   onChime,
   className = "",
+  fold,
 }: {
   index: number;
   onChime: (strong?: boolean) => void;
   className?: string;
+  fold?: CardFold;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("SOLO");
@@ -136,6 +138,7 @@ export function PlayWithAiCard({
       title="Play with AI Bots"
       subtitle="Practise against royal bots, alone or with friends. Results never touch the ranked board."
       headingId="ai-heading"
+      fold={fold}
       onHover={() => onChime()}
     >
       <form onSubmit={launch} className="darbar-ai">

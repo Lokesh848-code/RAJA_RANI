@@ -1,0 +1,177 @@
+/* ==========================================================================
+   The practice round: the throne hall with a coach where the dock would be
+   ========================================================================== */
+/* Lift the painting so no seat the player must tap ends up behind the coach */
+.hall.hall--practice {
+  --dock: 184px;
+  --room: 200px;
+  --top: max(
+    calc(160px - var(--h) * 0.299),
+    min(0px, calc((100dvh - var(--h)) * 0.62), calc(100dvh - var(--room) - 26px - var(--h) * 0.732))
+  );
+}
+/* On wide screens the plate stands beside the player's own character, not over it */
+@media (min-aspect-ratio: 5/4) {
+  .hall--practice .hall-plate.is-self { left: calc(var(--x) * var(--w) + 156px); }
+  .hall--practice .hall-stage--wide .hall-plate--1 .hall-speech { left: 50%; top: auto; bottom: calc(100% + 13px); translate: -50% 0; }
+}
+.hall.hall--practice .hall-stage { transform: none; transition: opacity 0.6s; }
+.hall--practice .hall-top { z-index: 44; }
+.hall--practice .kul-hud { display: none; }
+.hall--practice .hall-veil { padding-bottom: calc(var(--dock) + 24px); }
+.hall--practice .round-scroll { top: calc((100dvh - var(--dock) + 72px) / 2); }
+.hall--practice button:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
+
+.practice-skip {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px 0 13px;
+  font: 700 15px var(--font-data);
+  color: var(--gold-highlight);
+}
+.practice-skip:hover { filter: brightness(1.25); }
+.practice-skip svg { width: 18px; height: 18px; }
+.hall--practice .hall-tools i { display: grid; place-items: center; width: 40px; height: 40px; color: var(--gold-highlight); }
+
+/* ---------- What the coach is pointing at ---------- */
+.hall--practice[data-beat="welcome"] .hall-plate.is-self,
+.hall--practice[data-beat="tools"] .hall-tools,
+.hall-mychit.is-called,
+.hall--practice[data-beat="reveal"] .hall-btn--gold { animation: practice-call 1.4s ease-in-out infinite; }
+@keyframes practice-call { 50% { box-shadow: 0 0 0 4px rgba(255, 224, 138, 0.9), 0 0 30px rgba(255, 200, 90, 0.85); } }
+
+/* ---------- The coach ---------- */
+.coach {
+  position: absolute;
+  z-index: 43;
+  left: 50%;
+  bottom: 12px;
+  translate: -50% 0;
+  display: grid;
+  grid-template: "face words chit" 1fr "face foot foot" auto / 148px minmax(0, 1fr) auto;
+  gap: 8px 18px;
+  width: max(600px, min(840px, calc(100vw - 540px)));
+  min-height: 184px;
+  padding: 14px 18px 14px 14px;
+}
+.coach-face {
+  grid-area: face;
+  align-self: end;
+  width: 100%;
+  height: auto;
+  margin-top: -40px;
+  filter: drop-shadow(0 8px 10px rgba(20, 2, 4, 0.6));
+  animation: coach-in 0.45s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes coach-in { from { transform: translateX(-22px) rotate(-4deg); } }
+.coach-words { grid-area: words; min-width: 0; }
+.coach h2 { font: 700 21px/1.2 var(--font-heading); color: var(--gold-highlight); outline: none; }
+.coach p { margin-top: 5px; font: 500 16px/1.45 var(--font-body); color: var(--ivory-cream); text-wrap: pretty; }
+.coach p b { font-weight: 700; color: #ffe08a; }
+.coach .hall-mychit { grid-area: chit; align-self: center; }
+.coach .hall-mychit:disabled { opacity: 1; cursor: default; }
+.coach footer { grid-area: foot; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.coach footer .hall-btn { justify-self: start; }
+.coach footer .hall-btn:disabled { visibility: hidden; }
+.coach footer .hall-btn--gold { justify-self: end; }
+.coach-count { font: 600 14px var(--font-data); color: var(--parchment-muted); font-variant-numeric: tabular-nums; }
+.coach-hint { justify-self: end; font: 700 15px/1.25 var(--font-data); color: #ffe08a; text-align: right; }
+
+/* The step where the player tries the ready lines has a row for them */
+.coach:has(.hall-lines) { grid-template: "face words chit" 1fr "face lines lines" auto "face foot foot" auto / 148px minmax(0, 1fr) auto; }
+.coach .hall-lines { grid-area: lines; flex-wrap: wrap; }
+.coach .hall-lines button { padding: 0 9px; font-size: 13.5px; }
+/* Three make the point, and fit in one row */
+.coach .hall-lines button:nth-child(4) { display: none; }
+
+/* The five titles and what they are worth */
+.coach-cast { display: flex; gap: 10px; margin-top: 10px; }
+.coach-cast li { flex: 0 1 84px; min-width: 0; display: grid; justify-items: center; text-align: center; }
+/* The painted ribbon is cut off: at this size its lettering is too small to read */
+.coach-cast li > span { width: 100%; aspect-ratio: 400 / 364; overflow: hidden; }
+.coach-cast img { width: 100%; height: auto; max-width: none; }
+.coach-cast b { width: 100%; padding: 2px 0; border-radius: 4px; font: 700 14px/1.25 var(--font-body); color: #43210f; background: linear-gradient(180deg, #fbe9b8, #dcb869); }
+.coach-cast small { margin-top: 2px; font: 700 14px var(--font-data); color: var(--gold-highlight); }
+
+/* Raja, Rani, … Chor: who is found and who is hunted now */
+.coach-chain { display: flex; align-items: center; margin-top: 8px; font: 600 14px/1.3 var(--font-data); color: var(--parchment-muted); }
+.coach-chain li { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.coach-chain li + li::before { content: "›"; padding: 0 7px; color: #c4943c; }
+.coach-chain .is-found { color: #ffe08a; }
+.coach-chain .is-target { color: #fff; font-weight: 700; }
+.coach-chain .is-target span { border-bottom: 2px solid #ff9a6b; }
+.coach-chain svg { width: 14px; height: 14px; }
+
+/* ---------- Phones and tall screens ---------- */
+@media (max-aspect-ratio: 5/4) {
+  .hall.hall--practice {
+    --room: 226px;
+    --top: max(calc(152px - var(--h) * 0.374), min(calc((100dvh - var(--h)) * 0.62), calc(100dvh - var(--room) - 30px - var(--h) * 0.7506)));
+  }
+  .hall--practice .hall-banner { display: none; }
+  .hall--practice .swap-notice { top: min(calc(var(--top) + var(--h) * 0.605), calc(100dvh - var(--dock) - 132px)); }
+  .coach { width: min(600px, calc(100vw - 16px)); bottom: 8px; }
+}
+@media (max-width: 700px) {
+  .practice-skip { padding: 0 14px 0 10px; font-size: 14px; }
+  .hall--practice .hall-tools i { width: 30px; }
+  .coach { grid-template: "words chit" 1fr "foot foot" auto / minmax(0, 1fr) auto; gap: 8px 10px; min-height: 0; padding: 11px 12px; }
+  .coach:has(.hall-lines) { grid-template: "words chit" 1fr "lines lines" auto "foot foot" auto / minmax(0, 1fr) auto; }
+  .coach .hall-lines { flex-wrap: nowrap; margin: 0 -12px; padding: 2px 12px; }
+  .coach-face { position: absolute; left: 8px; top: -34px; width: 78px; margin: 0; }
+  .coach h2 { min-height: 40px; display: grid; align-items: center; padding-left: 84px; font-size: 17px; }
+  .coach p { font-size: 15px; line-height: 1.4; }
+  .coach .hall-mychit { width: 72px; }
+  .coach-cast { gap: 5px; margin-right: 0; }
+  .coach-cast b, .coach-cast small { font-size: 12.5px; }
+  .coach-chain { font-size: 12.5px; }
+  .coach-chain li + li::before { padding: 0 4px; }
+  .coach-chain svg { width: 12px; height: 12px; }
+  .coach footer .hall-btn { min-height: 42px; padding: 0 14px; }
+  .hall--practice .round-scroll > p { display: none; }
+  .hall--practice .round-scroll { padding: 16px 14px 12px; }
+}
+
+/* ---------- Phones on their side ---------- */
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .hall.hall--practice {
+    --room: 112px;
+    --top: max(calc(68px - var(--h) * 0.299), min(0px, calc(100dvh - var(--room) - 26px - var(--h) * 0.732)));
+  }
+  .hall--practice .hall-top { inset: 6px 8px auto; grid-template-columns: 1fr auto; }
+  .hall--practice .hall-plate.is-self { left: calc(var(--x) * var(--w)); top: calc(100dvh - var(--top) - var(--dock) - 36px); }
+  .hall--practice :is(.hall-plate--2, .hall-plate--7) { top: min(calc(var(--y) * 100%), calc(100dvh - var(--top) - var(--dock) - 38px)); }
+  .hall--practice .hall-banner { display: none; }
+  .hall--practice .practice-skip { min-height: 42px; }
+  .coach {
+    grid-template: "face words chit foot" 1fr / 78px minmax(0, 1fr) auto auto;
+    gap: 0 12px;
+    width: calc(100vw - 16px);
+    min-height: 0;
+    bottom: 6px;
+    padding: 8px 12px 8px 8px;
+  }
+  .coach:has(.hall-lines) { grid-template: "face words chit foot" 1fr "face lines lines foot" auto / 78px minmax(0, 1fr) auto auto; }
+  .coach .hall-lines { flex-wrap: nowrap; margin: 4px 0 0; padding: 2px 0; }
+  .coach-face { position: static; width: 100%; margin-top: -20px; }
+  .coach h2 { display: block; min-height: 0; padding: 0; font-size: 16px; }
+  .coach p { margin-top: 2px; font-size: 14px; line-height: 1.32; }
+  .coach-chain { margin-top: 3px; font-size: 12.5px; }
+  .coach .hall-mychit { width: 70px; height: 50px; }
+  .coach footer { grid-template: "next next" auto "back count" auto / auto auto; gap: 4px 8px; align-content: center; }
+  .coach footer .hall-btn { grid-area: back; min-height: 34px; padding: 0 10px; font-size: 13px; }
+  .coach footer .hall-btn--gold { grid-area: next; justify-self: stretch; min-height: 42px; }
+  .coach-count { grid-area: count; }
+  .coach-hint { grid-area: next; justify-self: center; max-width: 100px; font-size: 14px; text-align: center; }
+  .coach-cast { gap: 6px; margin-top: 4px; }
+  .coach-cast li { flex-basis: 54px; }
+  .coach-cast b, .coach-cast small { font-size: 12px; }
+  .hall--practice .hall-veil { zoom: 0.68; padding: 8px 8px calc(var(--dock) * 1.47 + 16px); }
+  .hall--practice .swap-notice { zoom: 0.72; top: calc((100dvh - var(--dock)) / 2 / 0.72); }
+  .hall--practice .round-scroll { top: calc((100dvh - var(--dock)) / 2); padding: 14px 18px 10px; }
+  .hall--practice .round-scroll :is(h2, p) { display: none; }
+  .hall--practice .round-scroll li { padding: 2px 6px; }
+}

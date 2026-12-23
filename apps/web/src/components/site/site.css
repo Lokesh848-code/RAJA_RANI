@@ -66,11 +66,20 @@
   outline: 2px solid #fff0b3;
   outline-offset: 3px;
 }
+/* Wide screens: a slim bar, so little of the page is behind it */
+@media (min-width: 1000px) {
+  .cookie-notice { width: min(1120px, calc(100vw - 24px)); padding: 10px 16px 10px 20px; }
+  .cookie-notice > div:first-child { display: flex; align-items: center; gap: 20px; }
+  .cookie-notice h2 { flex-shrink: 0; margin: 0; }
+  .cookie-notice p { line-height: 1.4; }
+}
 /* Phones: from the top, because the sign-in form rests at the bottom */
 @media (max-width: 700px) {
-  .cookie-notice {
+  .cookie-notice:not(.cookie-notice--low) {
     top: max(12px, env(safe-area-inset-top));
     bottom: auto;
+  }
+  .cookie-notice {
     flex-direction: column;
     align-items: stretch;
     gap: 12px;

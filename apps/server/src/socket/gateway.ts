@@ -1,5 +1,6 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import { prisma } from "../db";
+import { MatchmakingQueue } from "../game/MatchmakingQueue";
 import { RoomManager } from "../game/RoomManager";
 import { GameEngine, ActiveRoomState, isPureBot } from "../game/GameEngine";
 import {
@@ -29,6 +30,8 @@ export interface GatewayOptions {
   roundReviewMs?: number;
   /** Time a player has to act on their turn before the server acts for them. */
   turnMs?: number;
+  /** How long a matchmade table waits for everybody to arrive. */
+  gatherMs?: number;
   /** How long a lobby seat is held for a disconnected player. */
   lobbyGraceMs?: number;
   /** How long a room survives with nobody connected. */
@@ -57,6 +60,7 @@ export function setupSocketGateway(
     kulukkalMs: options.kulukkalMs ?? envMs("KULUKKAL_MS", GAME_TIMINGS.kulukkalMs),
     roundReviewMs: options.roundReviewMs ?? envMs("ROUND_REVIEW_MS", GAME_TIMINGS.roundReviewMs),
     turnMs: options.turnMs ?? envMs("TURN_MS", GAME_TIMINGS.turnMs),
+    gatherMs: options.gatherMs ?? envMs("GATHER_MS", GAME_TIMINGS.gatherMs),
     lobbyGraceMs: options.lobbyGraceMs ?? envMs("LOBBY_GRACE_MS", 15000),
     idleRoomMs: options.idleRoomMs ?? envMs("IDLE_ROOM_MS", 10 * 60 * 1000),
     standInGraceMs: options.standInGraceMs ?? envMs("STAND_IN_GRACE_MS", 30000),
@@ -147,8 +151,10 @@ export function setupSocketGateway(
     setPhaseTimer(room.roomCode, ms, () => dealChits(room));
   };
 
-  /** Seats are all filled and ready: the host (or a solo bot match) begins. */
+  /** Seats are all filled and ready: the match begins. */
   const startMatch = (room: ActiveRoomState) => {
+    room.autoStart = false;
+    room.gathering = false;
     room.currentRound = 1;
     room.winnerPlayerId = undefined;
     room.publicHistory = [];
@@ -166,6 +172,14 @@ export function setupSocketGateway(
     room.state === "LOBBY" &&
     room.players.size >= room.maxPlayers &&
     Array.from(room.players.values()).every((p) => p.isHost || p.isReady);
+
+  /** Whether a match that begins by itself can do so now. */
+  const canAutoStart = (room: ActiveRoomState) =>
+    !!room.autoStart &&
+    canStart(room) &&
+    (room.gathering
+      ? Array.from(room.players.values()).every((p) => p.isConnected)
+      : !!room.players.get(room.hostId)?.isConnected);
 
   // A stand-in bot takes a disconnected player's seat after the grace period
   const scheduleStandIn = (room: ActiveRoomState, userId: string) => {
@@ -346,6 +360,32 @@ export function setupSocketGateway(
   };
 
   // ---------------------------------------------------------------------------
+  // Matchmaking: the seats are given out first, then the players arrive
+  // ---------------------------------------------------------------------------
+  const stopWaiting = (room: ActiveRoomState) => {
+    if (!room.gathering || room.state !== "LOBBY") return;
+    if (canAutoStart(room)) return startMatch(room); // the last one has only just sat down
+    // From here it is an ordinary open court, with a host who decides
+    room.gathering = false;
+    room.autoStart = false;
+    const absent = Array.from(room.players.values()).filter((p) => !p.isConnected && !p.isBot);
+    if (absent.length > 0 && absent.length < room.players.size) {
+      room.lastAnnouncement =
+        absent.length === 1 ? `${absent[0].username} did not arrive.` : `${absent.length} players did not arrive.`;
+    }
+    for (const p of absent) {
+      if (roomManager.getRoomForUser(p.userId) === room) removeFromLobby(p.userId);
+      else room.players.delete(p.userId);
+    }
+    broadcastRoomUpdate(room.roomCode);
+  };
+
+  MatchmakingQueue.getInstance().attach({
+    onTable: (room) => setPhaseTimer(room.roomCode, timings.gatherMs, () => stopWaiting(room)),
+    onDecline: removeFromLobby,
+  });
+
+  // ---------------------------------------------------------------------------
   // Authentication
   // ---------------------------------------------------------------------------
   io.use(async (socket: AuthenticatedSocket, next) => {
@@ -460,11 +500,10 @@ export function setupSocketGateway(
       scheduleIdleCleanup(room);
       broadcastRoomUpdate(code);
 
-      // Solo bot match: the court opens as soon as its host sits down
-      if (room.autoStart && room.hostId === user.id && canStart(room)) {
-        room.autoStart = false;
+      // A moment to see the table before the bowl is shaken
+      if (canAutoStart(room)) {
         setTimeout(() => {
-          if (canStart(room) && room.players.get(room.hostId)?.isConnected) startMatch(room);
+          if (canAutoStart(room)) startMatch(room);
         }, 700);
       }
     });
@@ -505,6 +544,7 @@ export function setupSocketGateway(
       if (!room) throw new Error("You are not in a room");
       if (room.state !== "LOBBY") throw new Error("The match has already started");
       if (room.hostId !== user.id) throw new Error("Only the host can start the game");
+      if (room.gathering) throw new Error("Your rivals are still on their way");
       if (room.players.size < room.maxPlayers) {
         throw new Error(`Need ${room.maxPlayers} players to start. Current: ${room.players.size}`);
       }

@@ -1,24 +1,58 @@
 import { RoomManager } from "./RoomManager";
-import { ActiveRoomState } from "./GameEngine";
+import type { ActiveRoomState } from "./GameEngine";
 
-export interface QueueEntry {
-  userId: string;
+export interface QueuePlayer {
+  id: string;
   username: string;
   playerCode: string;
   avatar: string;
-  groupSize: number; // 5, 6, or 7
-  enqueuedAt: number;
 }
 
+interface QueueEntry {
+  user: QueuePlayer;
+  /** When this player's page last said it is still waiting. */
+  lastSeen: number;
+}
+
+export interface QueueStatus {
+  inQueue: boolean;
+  groupSize?: number;
+  position?: number;
+  totalInQueue?: number;
+}
+
+export type SeekResult =
+  /** A table is ready for this player. */
+  | { kind: "matched"; roomCode: string }
+  | { kind: "waiting"; status: QueueStatus }
+  /** They already have a seat at another table. */
+  | { kind: "seated-elsewhere" };
+
+/** Whoever runs the tables (the socket gateway) hears about them here. */
+interface QueueHost {
+  /** A table was made, and its players are on their way. */
+  onTable: (room: ActiveRoomState) => void;
+  /** A player gave up the seat they had just been given. */
+  onDecline: (userId: string) => void;
+}
+
+/**
+ * A waiting page asks again every few seconds. One that has been silent this long is closed,
+ * asleep or offline, and must not be given a seat others would wait for.
+ */
+const FORGET_AFTER_MS = 12_000;
+
+/** Players waiting for a match with strangers, one line for each court size. */
 export class MatchmakingQueue {
   private static instance: MatchmakingQueue;
-  // Map of groupSize -> list of waiting players
   private queues: Map<number, QueueEntry[]> = new Map([
     [5, []],
     [6, []],
     [7, []],
   ]);
-  private userToSize: Map<string, number> = new Map();
+  /** Out of the line, with their table still being made: userId -> court size. */
+  private seating: Map<string, number> = new Map();
+  private host?: QueueHost;
 
   private constructor() {}
 
@@ -29,100 +63,111 @@ export class MatchmakingQueue {
     return MatchmakingQueue.instance;
   }
 
-  public enqueue(
-    user: { id: string; username: string; playerCode: string; avatar: string },
-    groupSize: number
-  ): { matched: boolean; room?: ActiveRoomState } {
-    if (![5, 6, 7].includes(groupSize)) {
-      throw new Error("Invalid group size for matchmaking. Allowed: 5, 6, 7");
-    }
-
-    // Check if already in queue or room
-    this.dequeue(user.id);
-
-    const queue = this.queues.get(groupSize)!;
-    const entry: QueueEntry = {
-      userId: user.id,
-      username: user.username,
-      playerCode: user.playerCode,
-      avatar: user.avatar,
-      groupSize,
-      enqueuedAt: Date.now(),
-    };
-
-    queue.push(entry);
-    this.userToSize.set(user.id, groupSize);
-
-    // If queue reaches target size, form match immediately!
-    if (queue.length >= groupSize) {
-      const matchedPlayers = queue.splice(0, groupSize);
-      matchedPlayers.forEach((p) => this.userToSize.delete(p.userId));
-
-      const host = matchedPlayers[0];
-      const roomManager = RoomManager.getInstance();
-
-      // Create room synchronously
-      // Host creates, others join
-      // We will handle the async creation through an internal helper
-      return {
-        matched: true,
-      };
-    }
-
-    return { matched: false };
+  public attach(host: QueueHost): void {
+    this.host = host;
   }
 
-  public async popMatchedRoom(groupSize: number, matchedPlayers: QueueEntry[]): Promise<ActiveRoomState> {
-    const host = matchedPlayers[0];
-    const roomManager = RoomManager.getInstance();
-    const room = await roomManager.createRoom(
-      { id: host.userId, username: host.username, playerCode: host.playerCode, avatar: host.avatar },
-      { maxPlayers: groupSize, isPrivate: false, targetScore: 3000, roundsToPlay: 5 }
-    );
+  /**
+   * "I am looking for a match of this size." Sent once to join the line, then every few seconds
+   * to keep the place and to hear whether a table is ready.
+   */
+  public async seek(user: QueuePlayer, groupSize: number): Promise<SeekResult> {
+    if (!this.queues.has(groupSize)) throw new Error("Group size must be 5, 6, or 7");
+    if (this.seating.has(user.id)) return this.answer(user.id);
 
-    for (let i = 1; i < matchedPlayers.length; i++) {
-      const p = matchedPlayers[i];
-      await roomManager.joinRoom(room.roomCode, {
-        id: p.userId,
-        username: p.username,
-        playerCode: p.playerCode,
-        avatar: p.avatar,
-      });
-      // Mark as ready
-      const playerObj = room.players.get(p.userId);
-      if (playerObj) playerObj.isReady = true;
+    const rooms = RoomManager.getInstance();
+    const room = rooms.getRoomForUser(user.id);
+    if (room?.gathering) return this.answer(user.id);
+    if (room) {
+      const playing = room.state !== "LOBBY" && room.state !== "MATCH_FINISHED";
+      // Someone already in line who has a seat now took it in another tab: it wins
+      if (this.dequeue(user.id) || playing) return { kind: "seated-elsewhere" };
+      rooms.leaveRoom(user.id);
     }
 
-    return room;
+    const line = this.queues.get(groupSize)!;
+    const entry = line.find((e) => e.user.id === user.id);
+    if (entry) {
+      entry.user = user;
+      entry.lastSeen = Date.now();
+    } else {
+      this.dequeue(user.id); // from another line
+      line.push({ user, lastSeen: Date.now() });
+    }
+
+    await this.seatNext(groupSize);
+    return this.answer(user.id);
   }
 
-  public dequeue(userId: string): boolean {
-    const size = this.userToSize.get(userId);
-    if (!size) return false;
+  /** Leaves the line, or gives up a seat at a table that has not begun. */
+  public cancel(userId: string): void {
+    this.dequeue(userId);
+    if (RoomManager.getInstance().getRoomForUser(userId)?.gathering) this.host?.onDecline(userId);
+  }
 
-    const queue = this.queues.get(size);
-    if (queue) {
-      const idx = queue.findIndex((e) => e.userId === userId);
-      if (idx !== -1) {
-        queue.splice(idx, 1);
+  public getQueueStatus(userId: string): QueueStatus {
+    const seatingFor = this.seating.get(userId);
+    if (seatingFor) return { inQueue: true, groupSize: seatingFor, position: 1, totalInQueue: seatingFor };
+    for (const [groupSize, line] of this.queues) {
+      const index = line.findIndex((e) => e.user.id === userId);
+      if (index !== -1) return { inQueue: true, groupSize, position: index + 1, totalInQueue: line.length };
+    }
+    return { inQueue: false };
+  }
+
+  private answer(userId: string): SeekResult {
+    // Nobody is sent to a table before every seat at it is laid
+    const room = this.seating.has(userId) ? undefined : RoomManager.getInstance().getRoomForUser(userId);
+    return room?.gathering
+      ? { kind: "matched", roomCode: room.roomCode }
+      : { kind: "waiting", status: this.getQueueStatus(userId) };
+  }
+
+  private dequeue(userId: string): boolean {
+    for (const line of this.queues.values()) {
+      const index = line.findIndex((e) => e.user.id === userId);
+      if (index !== -1) {
+        line.splice(index, 1);
+        return true;
       }
     }
-    this.userToSize.delete(userId);
-    return true;
+    return false;
   }
 
-  public getQueueStatus(userId: string): { inQueue: boolean; groupSize?: number; position?: number; totalInQueue?: number } {
-    const size = this.userToSize.get(userId);
-    if (!size) {
-      return { inQueue: false };
+  /** Seats the first players in line together, once there are enough of them. */
+  private async seatNext(groupSize: number): Promise<void> {
+    const rooms = RoomManager.getInstance();
+    const cutoff = Date.now() - FORGET_AFTER_MS;
+    const line = this.queues.get(groupSize)!.filter((e) => e.lastSeen >= cutoff);
+    this.queues.set(groupSize, line);
+    // Someone may have sat down elsewhere since. They hear about it when their page next asks.
+    const group = line.filter((e) => !rooms.getRoomForUser(e.user.id)).slice(0, groupSize);
+    if (group.length < groupSize) return;
+
+    // Out of the line before anything is awaited, so nobody can be seated twice
+    this.queues.set(groupSize, line.filter((e) => !group.includes(e)));
+    for (const e of group) this.seating.set(e.user.id, groupSize);
+
+    let room: ActiveRoomState | undefined;
+    try {
+      const [first, ...others] = group;
+      room = await rooms.createRoom(first.user, {
+        maxPlayers: groupSize,
+        isPrivate: false,
+        targetScore: 3000,
+        roundsToPlay: 5,
+        autoStart: true,
+        gathering: true,
+      });
+      for (const e of others) await rooms.joinRoom(room.roomCode, e.user);
+      this.host?.onTable(room);
+    } catch (err) {
+      console.error("[Matchmaking] Could not set the table:", err);
+      if (room) rooms.deleteRoom(room.roomCode);
+      // Back to the front, to be tried again the next time one of them asks
+      this.queues.get(groupSize)!.unshift(...group);
+    } finally {
+      for (const e of group) this.seating.delete(e.user.id);
     }
-    const queue = this.queues.get(size) || [];
-    const index = queue.findIndex((e) => e.userId === userId);
-    return {
-      inQueue: true,
-      groupSize: size,
-      position: index + 1,
-      totalInQueue: queue.length,
-    };
   }
 }

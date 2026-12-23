@@ -14,7 +14,6 @@ export function RoyalHero() {
       <h1>
         <RoyalLogo large alt="Raja Rani: The Royal Darbar" className="darbar-hero-logo" />
       </h1>
-      <p className="darbar-subline">Online Multiplayer</p>
     </div>
   );
 }

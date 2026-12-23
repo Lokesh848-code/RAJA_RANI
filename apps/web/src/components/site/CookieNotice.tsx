@@ -18,14 +18,14 @@ export function CookieNotice() {
     return () => window.removeEventListener(CONSENT_EVENT, sync);
   }, []);
 
-  if (!open || pathname.startsWith("/game/") || pathname === "/cookies") return null;
+  if (!open || pathname.startsWith("/game/") || pathname === "/tutorial" || pathname === "/cookies") return null;
 
   return (
-    <aside className="cookie-notice" aria-labelledby="cookie-notice-title">
+    <aside className={`cookie-notice ${pathname === "/lobby" ? "cookie-notice--low" : ""}`} aria-labelledby="cookie-notice-title">
       <div>
         <h2 id="cookie-notice-title">A word on cookies</h2>
         <p>
-          One keeps you signed in. A few more can remember your sound, motion and reading page. None are for ads or tracking.{" "}
+          One keeps you signed in. A few more can remember your sound, motion, reading page and tutorial. None are for ads or tracking.{" "}
           <Link href="/cookies">See the list</Link>
         </p>
       </div>

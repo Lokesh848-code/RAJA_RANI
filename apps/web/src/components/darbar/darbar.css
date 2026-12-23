@@ -398,15 +398,16 @@
     0 0 24px rgba(255, 170, 70, 0.6);
 }
 
-/* Profile popover */
+/* Settings popover: who you are, sound, profile, leaving */
 .darbar-profile-card {
   position: absolute;
   top: calc(100% + 14px);
   right: 0;
-  width: 260px;
-  padding: 20px 18px 16px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  padding: 18px 16px 16px;
   border-radius: 18px;
-  text-align: center;
   background: radial-gradient(ellipse at 50% 0%, #7e1820 0%, #4a0c11 55%, #2e070a 100%);
   border: 1.5px solid var(--gold-primary);
   box-shadow: inset 0 1px 0 rgba(255, 232, 163, 0.45), 0 0 0 4px rgba(46, 7, 10, 0.8), 0 22px 40px rgba(0, 0, 0, 0.6);
@@ -417,9 +418,9 @@
   from { opacity: 0; transform: scale(0.92) translateY(-6px); }
 }
 .darbar-profile-avatar {
+  flex: none;
   width: 58px;
   height: 58px;
-  margin: 0 auto 8px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -429,20 +430,31 @@
   background: var(--gold-text);
   box-shadow: 0 0 0 3px #3a0a0e, 0 0 0 5px var(--gold-primary);
 }
-.darbar-medallion-face { width: 100%; height: 100%; border-radius: 50%; }
-.darbar-profile-link--wide { grid-column: 1 / -1; }
+.darbar-profile-who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 4px 0 5px;
+}
+.darbar-profile-who > div {
+  min-width: 0;
+}
 .darbar-profile-name {
   font-family: var(--font-heading);
   font-weight: 800;
   font-size: 1.05rem;
   letter-spacing: 0.06em;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
 }
 .darbar-profile-links {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin: 14px 0 10px;
+  margin: 8px 0;
+}
+.darbar-profile-links .darbar-profile-link {
+  letter-spacing: 0.03em;
 }
 .darbar-profile-link,
 .darbar-profile-logout {
@@ -471,6 +483,53 @@
   width: 100%;
   color: #ffc9bf;
 }
+.darbar-profile-sound {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 0 12px;
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+.darbar-profile-sound svg {
+  color: var(--gold-highlight);
+}
+.darbar-profile-state {
+  margin-left: auto;
+}
+.darbar-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--gold-shadow);
+  background: rgba(20, 6, 4, 0.75);
+  transition: background 0.2s, border-color 0.2s;
+}
+.darbar-switch::after {
+  content: "";
+  position: absolute;
+  top: 2.5px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--parchment-muted);
+  transition: transform 0.2s, background 0.2s;
+}
+.darbar-profile-sound[aria-checked="true"] {
+  color: var(--gold-highlight);
+  border-color: var(--gold-primary);
+}
+.darbar-profile-sound[aria-checked="true"] .darbar-switch {
+  border-color: var(--gold-highlight);
+  background: var(--gold-text);
+}
+.darbar-profile-sound[aria-checked="true"] .darbar-switch::after {
+  transform: translateX(17px);
+  background: #3a0a0e;
+}
 
 /* --------------------------------------------------------------------------
    Crest
@@ -490,7 +549,7 @@
 }
 .darbar-hero-logo {
   display: block;
-  width: clamp(230px, 24vw, 330px);
+  width: clamp(132px, 12.5vw, 190px);
   height: auto;
 }
 .darbar-crest-logo {
@@ -575,6 +634,31 @@
     margin-top: -46px;
   }
 }
+/* The lobby's logo is narrow enough to do so on laptops too */
+.darbar-crest--hero { width: fit-content; }
+@media (min-width: 1340px) {
+  .darbar-crest--hero { margin-top: -46px; }
+}
+
+/* The quickest way to the table, before anything else in the lobby */
+.darbar-play {
+  width: min(400px, 100%);
+  margin: 12px auto 0;
+  text-align: center;
+}
+.darbar-play .darbar-btn {
+  gap: 12px;
+  min-height: 68px;
+  border-radius: 18px;
+  font-size: 1.45rem;
+}
+.darbar-play .darbar-btn svg.lucide { width: 24px; height: 24px; }
+.darbar-play p {
+  margin-top: 12px;
+  font-weight: 600;
+  color: var(--ivory-cream);
+  text-shadow: 0 1px 4px #000, 0 0 12px rgba(0, 0, 0, 0.9);
+}
 
 /* Welcome strip + stamped seal */
 .darbar-welcome {
@@ -622,6 +706,20 @@
 .darbar-seal:active {
   transform: scale(0.96);
 }
+.darbar-howto {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-primary);
+  font: 700 0.88rem var(--font-data);
+  color: var(--gold-highlight);
+  transition: background 0.2s;
+}
+.darbar-howto:hover { background: rgba(246, 215, 123, 0.16); }
+.darbar-howto:focus-visible { outline: 2px solid var(--gold-highlight); outline-offset: 3px; }
 .darbar-seal-label {
   font-size: 0.62rem;
   font-weight: 700;
@@ -636,6 +734,7 @@
 }
 
 .darbar-alert {
+  scroll-margin: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -693,24 +792,41 @@
 
 @media (max-width: 1023px) {
   .darbar-grid {
-    grid-template-columns: minmax(0, 560px);
-    grid-template-areas: "host" "join" "ai" "match" "courts";
-    gap: 30px;
-  }
-  .darbar-header {
-    flex-direction: row-reverse;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .darbar-medallions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-  .darbar-nav {
-    justify-content: center;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas: none;
+    gap: 10px;
+    max-width: 560px;
+    margin: 18px auto 0;
   }
   .darbar-crest {
     margin-top: 18px;
+  }
+}
+/* Between phone and tablet: the four names and the settings button share one row */
+@media (min-width: 561px) and (max-width: 660px) {
+  .darbar-nav {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .darbar-nav-link {
+    padding: 0 10px;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+  }
+}
+/* A phone on its side: the whole settings card fits without scrolling */
+@media (max-height: 420px) {
+  .darbar-profile-card {
+    max-height: calc(100dvh - 90px);
+    padding-block: 10px;
+  }
+  .darbar-profile-sound {
+    min-height: 42px;
+    margin-top: 10px;
+  }
+  .darbar-profile-links .darbar-profile-link,
+  .darbar-profile-logout {
+    min-height: 36px;
   }
 }
 @media (max-width: 560px) {
@@ -723,13 +839,9 @@
     justify-content: center;
   }
   .darbar-header {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    justify-content: space-between;
     padding-inline: 12px;
   }
   .darbar-medallions {
-    width: auto;
     gap: 6px;
   }
   .darbar-medallion {
@@ -762,9 +874,27 @@
   .darbar-btn--seal {
     font-size: 0.78rem;
   }
+  /* Name on one line, code and help beside each other below it */
   .darbar-welcome {
-    padding: 8px 12px;
+    gap: 8px;
+    padding: 8px 12px 10px;
     border-radius: 18px;
+  }
+  .darbar-welcome-text {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .darbar-welcome .darbar-seal {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .darbar-welcome .darbar-seal-label {
+    letter-spacing: 0.06em;
+  }
+  .darbar-howto {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 0.82rem;
   }
 }
 
@@ -905,6 +1035,160 @@
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+
+/* The narrowest phones: keep the code and the help link on one line */
+@media (max-width: 380px) {
+  .darbar-welcome {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .darbar-welcome .darbar-seal,
+  .darbar-howto {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .darbar-welcome .darbar-seal-label {
+    letter-spacing: 0;
+  }
+  .darbar-welcome .darbar-seal-code {
+    letter-spacing: 0.06em;
+  }
+}
+
+/* Where the cards would be stacked, each sits behind a square tile and the
+   picked one opens below them all (see CardFold) */
+.royal-tile {
+  position: relative;
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 8px 6px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 0%, #a0222a 0%, #5c0f14 55%, #2e070a 100%);
+  border: 1.5px solid var(--gold-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 163, 0.45),
+    inset 0 0 0 4px rgba(46, 7, 10, 0.55),
+    inset 0 0 0 5px rgba(212, 161, 59, 0.35),
+    0 8px 18px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 0.15s, box-shadow 0.2s, border-color 0.2s;
+}
+/* Three tiles, then two centred under them */
+#ai-heading-tile {
+  grid-column: 2 / span 2;
+}
+.royal-tile .royal-card-emblem {
+  width: 46px;
+  height: 38px;
+  object-fit: contain;
+}
+.royal-tile .royal-card-icon {
+  width: 38px;
+  height: 38px;
+}
+.royal-tile-label {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--gold-highlight);
+  text-shadow: 0 2px 2px rgba(0, 0, 0, 0.7);
+}
+.royal-tile-badge {
+  position: absolute;
+  top: -8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 700 0.7rem var(--font-data);
+  color: #3a0a0e;
+  background: var(--gold-text);
+  border: 1px solid #fff0b3;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.royal-tile:active {
+  scale: 0.96;
+}
+.royal-tile:focus-visible,
+.royal-card-close:focus-visible {
+  outline: 2px solid var(--gold-highlight);
+  outline-offset: 2px;
+}
+.royal-tile[aria-expanded="true"] {
+  border-color: #fff0b3;
+  background: radial-gradient(ellipse at 50% 0%, #cf3a3f 0%, #8a1a21 55%, #4d0c11 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 163, 0.6),
+    inset 0 0 0 4px rgba(46, 7, 10, 0.4),
+    inset 0 0 0 5px rgba(246, 215, 123, 0.6),
+    0 0 0 2px var(--gold-highlight),
+    0 0 20px rgba(246, 215, 123, 0.6);
+}
+.royal-card.royal-card--opened {
+  grid-area: auto;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 4px;
+  padding: 26px 22px 24px;
+  scroll-margin: 12px;
+  animation: royal-card-open 0.22s ease-out;
+}
+@keyframes royal-card-open {
+  from { opacity: 0; }
+}
+.royal-card[hidden] {
+  display: none;
+}
+.royal-card--opened .royal-card-crest {
+  display: none;
+}
+.royal-card--opened .royal-card-corner {
+  width: 42px;
+  height: 42px;
+}
+.royal-card--opened .royal-card-head {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.royal-card-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--gold-highlight);
+  background: rgba(46, 7, 10, 0.6);
+  border: 1px solid var(--gold-primary);
+  cursor: pointer;
+}
+.royal-card-close svg {
+  width: 18px;
+  height: 18px;
+}
+/* Wide enough for all five side by side */
+@media (min-width: 600px) and (max-width: 1023px) {
+  .darbar-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .royal-tile,
+  #ai-heading-tile {
+    grid-column: auto;
+  }
+  .royal-card.royal-card--opened {
+    grid-row: 2;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1963,6 +2247,62 @@
 .darbar-hero-name {
   font-size: clamp(1.5rem, 3vw, 2.1rem);
   overflow-wrap: anywhere;
+}
+/* The name, and the form that changes it */
+.darbar-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+.darbar-name-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--gold-highlight);
+  background: rgba(31, 16, 8, 0.55);
+  border: 1px solid rgba(212, 161, 59, 0.6);
+  transition: color 0.2s, border-color 0.2s;
+}
+.darbar-name-edit svg {
+  width: 18px;
+  height: 18px;
+}
+.darbar-name-edit:hover {
+  color: #fff6d6;
+  border-color: var(--gold-highlight);
+}
+.darbar-name-edit:focus-visible {
+  outline: 2px solid var(--gold-highlight);
+  outline-offset: 3px;
+}
+.darbar-name-form {
+  width: min(380px, 100%);
+}
+.darbar-name-note {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: var(--parchment-muted);
+}
+.darbar-name-note.is-saved {
+  margin-top: 0;
+  color: var(--gold-highlight);
+}
+.darbar-name-note.is-error {
+  color: #ffc9bf;
+}
+.darbar-name-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 6px;
+}
+.darbar-name-actions .darbar-btn {
+  min-height: 48px;
+  width: 100%;
 }
 @media (max-width: 560px) {
   .darbar-hero {

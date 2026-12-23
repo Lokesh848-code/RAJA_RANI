@@ -13,6 +13,7 @@ import { RoyalCrest } from "@/components/darbar/RoyalCrest";
 import { RoyalCard } from "@/components/darbar/RoyalCard";
 import { RoyalButton } from "@/components/darbar/RoyalButton";
 import { CornerFlourish, TrumpetIcon, TurbanIcon } from "@/components/darbar/ornaments";
+import { UsernameEditor } from "@/components/darbar/UsernameEditor";
 import { useDarbarSound } from "@/components/darbar/useDarbarSound";
 
 export default function ProfilePage() {
@@ -94,7 +95,7 @@ export default function ProfilePage() {
           <CornerFlourish className="royal-card-corner royal-card-corner--br" />
           <PlayerAvatar avatar={user.avatar} username={user.username} className="darbar-hero-avatar" />
           <div className="darbar-hero-info">
-            <h2 className="royal-card-title darbar-hero-name">{user.username}</h2>
+            <UsernameEditor />
             <p className="darbar-muted">{user.email}</p>
             <button
               type="button"

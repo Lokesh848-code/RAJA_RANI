@@ -136,3 +136,61 @@ describe("Auth and Team API - Integration Tests", () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe("Changing a username", () => {
+  const run = Math.random().toString(36).slice(2, 7);
+  const signUp = async (username: string) => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ username, email: `${username}@rajaranionline.com`, password: "Password123!", confirmPassword: "Password123!" });
+    expect(res.status).toBe(201);
+    return (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("session_token="))!.split(";")[0];
+  };
+  const rename = (cookie: string, username: unknown) => request(app).patch("/api/players/me").set("Cookie", cookie).send({ username });
+
+  it("saves a free name, and refuses taken or unusable ones", async () => {
+    const mine = await signUp(`ann_${run}`);
+    const other = await signUp(`ben_${run}`);
+
+    const ok = await rename(mine, `cat_${run}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.player.username).toBe(`cat_${run}`);
+    const me = await request(app).get("/api/auth/me").set("Cookie", mine);
+    expect(me.body.user.username).toBe(`cat_${run}`);
+
+    // Taken, also when only the capitals differ
+    for (const name of [`ben_${run}`, `BEN_${run.toUpperCase()}`]) {
+      const res = await rename(mine, name);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe("Username is already taken");
+    }
+    // Changing the capitals of one's own name is fine, and "_" is a letter like any other
+    expect((await rename(mine, `CAT_${run}`)).status).toBe(200);
+    await signUp(`dogX${run}`);
+    expect((await rename(mine, `dog_${run}`)).status).toBe(200);
+    // The name given up is free for somebody else
+    expect((await rename(other, `ann_${run}`)).status).toBe(200);
+
+    for (const [name, reason] of [["ab", /at least 3/], ["a".repeat(21), /at most 20/], ["two words", /letters, numbers/], ["राजा_123", /letters, numbers/]] as const) {
+      const res = await rename(mine, name);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(reason);
+    }
+    expect((await request(app).patch("/api/players/me").send({ username: `eve_${run}` })).status).toBe(401);
+  });
+
+  it("gives a free name to only one of two players who ask at once", async () => {
+    const cookies = await Promise.all([signUp(`fay_${run}`), signUp(`gus_${run}`)]);
+    const answers = await Promise.all(cookies.map((c) => rename(c, `hot_${run}`)));
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+  });
+
+  it("shows the new name when the player returns to their table", async () => {
+    const cookie = await signUp(`ivy_${run}`);
+    const { roomCode } = (await request(app).post("/api/rooms").set("Cookie", cookie).send({ maxPlayers: 5 })).body;
+    await rename(cookie, `joy_${run}`);
+    await request(app).post(`/api/rooms/${roomCode}/join`).set("Cookie", cookie).send({});
+    const names = Array.from(RoomManager.getInstance().getRoom(roomCode)!.players.values()).map((p) => p.username);
+    expect(names).toEqual([`joy_${run}`]);
+  });
+});
