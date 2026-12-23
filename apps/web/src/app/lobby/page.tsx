@@ -13,7 +13,6 @@ import { RoyalButton } from "@/components/darbar/RoyalButton";
 import { MandalaRing } from "@/components/darbar/ornaments";
 import { useDarbarSound } from "@/components/darbar/useDarbarSound";
 import { PlayWithAiCard } from "@/components/bots/PlayWithAiCard";
-import { getPref } from "@/lib/prefs";
 import { useMatchmaking } from "@/lib/useMatchmaking";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 
@@ -80,11 +79,11 @@ export default function LobbyPage() {
     }
   }, [authLoading, user, router]);
 
-  // First visit: straight to the practice table, where the game is explained
+  // First visit of this account: straight to the practice table, where the game is explained
   const [learning, setLearning] = useState(false);
-  const isNewcomer = !!user && !!stats && stats.gamesPlayed < KNOWS_THE_GAME;
+  const isNewcomer = user?.tutorialSeen === false && !!stats && stats.gamesPlayed < KNOWS_THE_GAME;
   useEffect(() => {
-    if (!isNewcomer || getPref("rr-tutorial")) return;
+    if (!isNewcomer) return;
     setLearning(true);
     router.push("/tutorial");
   }, [isNewcomer, router]);

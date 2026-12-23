@@ -45,7 +45,7 @@ router.patch("/me", requireAuth, async (req: AuthenticatedRequest, res: Response
       });
     }
 
-    const { username, avatar } = parseResult.data;
+    const { username, avatar, tutorialSeen } = parseResult.data;
 
     if (username && username !== req.user!.username) {
       // Names are often shown in capitals, so "Meera" and "MEERA" would be the same name to everyone.
@@ -64,6 +64,7 @@ router.patch("/me", requireAuth, async (req: AuthenticatedRequest, res: Response
       data: {
         ...(username ? { username } : {}),
         ...(avatar ? { avatar } : {}),
+        ...(tutorialSeen ? { tutorialSeen } : {}),
       },
       select: {
         id: true,
@@ -71,6 +72,7 @@ router.patch("/me", requireAuth, async (req: AuthenticatedRequest, res: Response
         email: true,
         playerCode: true,
         avatar: true,
+        tutorialSeen: true,
       },
     });
 

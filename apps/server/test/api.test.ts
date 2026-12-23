@@ -137,6 +137,28 @@ describe("Auth and Team API - Integration Tests", () => {
   });
 });
 
+describe("The tutorial", () => {
+  it("is remembered on the account, so it opens by itself only once on any device", async () => {
+    const username = `tut_${Math.random().toString(36).slice(2, 8)}`;
+    const account = { email: `${username}@rajaranionline.com`, password: "Password123!" };
+    const cookie = (res: request.Response) =>
+      (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("session_token="))!.split(";")[0];
+    const seen = async (c: string) => (await request(app).get("/api/auth/me").set("Cookie", c)).body.user.tutorialSeen;
+
+    const phone = cookie(await request(app).post("/api/auth/register").send({ ...account, username, confirmPassword: account.password }));
+    expect(await seen(phone)).toBe(false);
+
+    const patch = (body: object) => request(app).patch("/api/players/me").set("Cookie", phone).send(body);
+    expect((await patch({ tutorialSeen: true })).status).toBe(200);
+    expect(await seen(phone)).toBe(true);
+    expect(await seen(cookie(await request(app).post("/api/auth/login").send(account)))).toBe(true);
+
+    // It stays seen, whatever else changes
+    expect((await patch({ tutorialSeen: false })).status).toBe(400);
+    expect((await patch({ avatar: "rani_2" })).body.player.tutorialSeen).toBe(true);
+  });
+});
+
 describe("Changing a username", () => {
   const run = Math.random().toString(36).slice(2, 7);
   const signUp = async (username: string) => {

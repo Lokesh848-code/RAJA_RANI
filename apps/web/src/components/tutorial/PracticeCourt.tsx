@@ -24,7 +24,6 @@ import { RoundScroll } from "@/components/hall/RoundScroll";
 import { SwapNotice, swapOf } from "@/components/hall/SwapNotice";
 import { dockHeight } from "@/components/hall/dockHeight";
 import { shortRole } from "@/components/hall/seating";
-import { setPref } from "@/lib/prefs";
 import { sounds } from "@/lib/soundEffects";
 import "@/components/darbar/darbar.css";
 import "@/app/game/[roomCode]/darbar-game.css";
@@ -93,7 +92,7 @@ interface Scene {
  * right, so that everyone meets both; the rest follows GameEngine's rules.
  */
 export function PracticeCourt({ onClose, doneLabel = "Start playing" }: { onClose: () => void; doneLabel?: string }) {
-  const { user } = useAuth();
+  const { user, markTutorialSeen } = useAuth();
   const mode = useHallMode();
   const heading = useRef<HTMLHeadingElement>(null);
   const [index, setIndex] = useState(0);
@@ -108,8 +107,8 @@ export function PracticeCourt({ onClose, doneLabel = "Start playing" }: { onClos
   const beat: Beat = BEATS[index];
 
   // Seen once it has opened, so it never opens unasked again
+  useEffect(() => markTutorialSeen(), [markTutorialSeen]);
   useEffect(() => {
-    setPref("rr-tutorial", "seen");
     for (const role of ROLES_BY_PLAYER_COUNT[7]) new Image().src = art(role);
   }, []);
 

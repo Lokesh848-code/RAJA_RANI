@@ -25,7 +25,7 @@ export function CookieNotice() {
       <div>
         <h2 id="cookie-notice-title">A word on cookies</h2>
         <p>
-          One keeps you signed in. A few more can remember your sound, motion, reading page and tutorial. None are for ads or tracking.{" "}
+          One keeps you signed in. A few more can remember your sound, motion and reading page. None are for ads or tracking.{" "}
           <Link href="/cookies">See the list</Link>
         </p>
       </div>

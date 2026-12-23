@@ -282,6 +282,8 @@ export const LoginSchema = z.object({
 export const UpdateProfileSchema = z.object({
   username: UsernameSchema.optional(),
   avatar: z.string().refine(isAvatarId, "Choose one of the court portraits").optional(),
+  /** The tutorial has opened for this player. It cannot be unseen. */
+  tutorialSeen: z.literal(true).optional(),
 });
 
 export const ChangePasswordSchema = z.object({

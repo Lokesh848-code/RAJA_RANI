@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { callServer } from "@/lib/api";
 
@@ -10,6 +10,8 @@ export interface User {
   email: string;
   playerCode: string;
   avatar: string;
+  /** Known once the profile has loaded: whether the tutorial has opened for this account. */
+  tutorialSeen?: boolean;
 }
 
 export interface PlayerStat {
@@ -28,6 +30,8 @@ interface AuthContextType {
   login: (user: User) => void;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  /** Remembers on the account that the tutorial has opened, so it never opens unasked again. */
+  markTutorialSeen: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -37,6 +41,7 @@ const AuthContext = createContext<AuthContextType>({
   login: () => {},
   logout: async () => {},
   refreshProfile: async () => {},
+  markTutorialSeen: () => {},
 });
 
 /**
@@ -48,6 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [stats, setStats] = useState<PlayerStat | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  /** Whoever saw the tutorial during this visit, in case the server could not be told. */
+  const taught = useRef<string | null>(null);
 
   const refreshProfile = useCallback(async () => {
     try {
@@ -55,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
-          setUser(data.user);
+          setUser(taught.current === data.user.id ? { ...data.user, tutorialSeen: true } : data.user);
           setStats(data.stats);
         }
       } else if (res.status === 401) {
@@ -79,6 +86,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshProfile();
   }, [refreshProfile]);
 
+  const userId = user?.id;
+  const markTutorialSeen = useCallback(() => {
+    if (!userId || taught.current === userId) return;
+    taught.current = userId;
+    setUser((u) => u && { ...u, tutorialSeen: true });
+    callServer("/api/players/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tutorialSeen: true }),
+    }).catch(() => undefined);
+  }, [userId]);
+
   const login = (newUser: User) => {
     setUser(newUser);
     refreshProfile();
@@ -92,7 +111,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, stats, loading, login, logout, refreshProfile }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, stats, loading, login, logout, refreshProfile, markTutorialSeen }}>
+      {children}
+    </AuthContext.Provider>
   );
 }
 

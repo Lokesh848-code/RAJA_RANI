@@ -9,6 +9,7 @@ export interface AuthenticatedRequest extends Request {
     email: string;
     playerCode: string;
     avatar: string;
+    tutorialSeen: boolean;
   };
 }
 
@@ -30,6 +31,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
             email: true,
             playerCode: true,
             avatar: true,
+            tutorialSeen: true,
           },
         },
       },
