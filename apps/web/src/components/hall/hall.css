@@ -370,6 +370,24 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   font: 700 11px var(--font-data);
   color: var(--gold-highlight);
 }
+/* On the corner, so the name keeps its room */
+.hall-plate-remove {
+  position: absolute;
+  top: -11px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #ffe08a;
+  border-radius: 50%;
+  color: #fff3d0;
+  background: #8c1826;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.hall-plate-remove::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* a full thumb's width */
+.hall-plate-remove svg { width: 15px; height: 15px; }
+.hall-plate-remove:hover { background: #b92437; }
 
 .is-focused .hall-plate.is-self { opacity: 0; }
 
@@ -843,6 +861,7 @@ button.hall-plate.is-empty:hover { opacity: 1; background: rgba(104, 18, 26, 0.9
   .hall-plate.is-suspect { --half: 74px; }
   .hall-plate-crown { display: none; }
   .hall-plate-tag { top: -16px; }
+  .hall-plate-remove { top: -20px; }
   .hall-plate-text b { font-size: 12px; }
   .hall-plate-text small { font-size: 11px; }
   .hall-plate-text em { padding: 2px 3px; }

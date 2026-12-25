@@ -209,6 +209,9 @@ export const BOT_PACE_MS: Record<BotPace, [number, number]> = {
   REALISTIC: [2500, 4500],
 };
 
+/** In a hosted match a bot takes this long over its turn, so people can follow and talk. Keep it under the turn clock. */
+export const BOT_HOSTED_TURN_MS = 20000;
+
 /** Roman-numeral marker shown on a bot's crest for each difficulty. */
 export const BOT_DIFFICULTY_MARK: Record<BotDifficulty, string> = { EASY: "I", MEDIUM: "II", HARD: "III" };
 
@@ -229,6 +232,10 @@ export const BotSeatSchema = z.object({
   archetype: BotArchetypeSchema.optional(),
 });
 export type BotSeatConfig = z.infer<typeof BotSeatSchema>;
+
+/** A bot the host seats in the waiting room: at `seat`, or at the first empty one. */
+export const AddBotSchema = BotSeatSchema.extend({ seat: z.number().int().min(0).max(6).optional() });
+export type AddBotConfig = z.infer<typeof AddBotSchema>;
 
 /**
  * POST /api/ai-matches.
@@ -330,6 +337,8 @@ export interface PublicPlayerInfo {
   playerCode: string;
   username: string;
   avatar?: string;
+  /** Place round the table, counted clockwise from 0. It stays theirs when others come and go. */
+  seat?: number;
   isHost: boolean;
   isReady: boolean;
   score: number;
@@ -449,7 +458,7 @@ export interface ClientToServerEvents {
   "room:send-chat": (message: string) => void;
   "game:rematch-request": () => void;
   // Host-only bot seat controls (waiting chamber)
-  "room:add-bot": (seat?: BotSeatConfig) => void;
+  "room:add-bot": (bot?: AddBotConfig) => void;
   "room:remove-bot": (botId?: string) => void;
   "room:fill-bots": (difficulty?: BotDifficulty) => void;
   "room:set-bot-difficulty": (botId: string, difficulty: BotDifficulty) => void;

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { ActiveRoomState, ActivePlayerState, GameEngine, isPureBot } from "./GameEngine";
 import { prisma } from "../db";
 import { generateRoomCode } from "../utils/crypto";
-import { BOT_PERSONAS, botAvatar, BotDifficulty, BotPace, BotSeatConfig } from "@raja-rani/shared";
+import { BOT_PERSONAS, botAvatar, AddBotConfig, BotDifficulty, BotPace } from "@raja-rani/shared";
 
 const BOT_DIFFICULTIES: BotDifficulty[] = ["EASY", "MEDIUM", "HARD"];
 
@@ -13,6 +13,7 @@ export interface CreateRoomOptions {
   roundsToPlay?: number;
   teamId?: string;
   botPace?: BotPace;
+  botTurnMs?: number;
   kulukkalMs?: number;
   autoStart?: boolean;
   autoStandIn?: boolean;
@@ -76,6 +77,7 @@ export class RoomManager {
       playerCode: hostUser.playerCode,
       username: hostUser.username,
       avatar: hostUser.avatar,
+      seat: 0,
       isHost: true,
       isReady: true,
       score: 0,
@@ -93,6 +95,7 @@ export class RoomManager {
       targetScore,
       players: new Map([[hostUser.id, hostPlayer]]),
       botPace: options.botPace ?? "NORMAL",
+      botTurnMs: options.botTurnMs,
       kulukkalMs: options.kulukkalMs,
       autoStart: options.autoStart,
       autoStandIn: options.autoStandIn ?? false,
@@ -165,6 +168,7 @@ export class RoomManager {
       playerCode: user.playerCode,
       username: user.username,
       avatar: user.avatar,
+      seat: this.firstEmptySeat(room),
       isHost: false,
       isReady,
       score: 0,
@@ -262,14 +266,24 @@ export class RoomManager {
     return n;
   }
 
-  /** Seats a bot in a waiting room. Throws when the court is full or a match is on. */
-  public addBot(room: ActiveRoomState, seat: BotSeatConfig = {}, fallback: BotDifficulty = "MEDIUM"): ActivePlayerState {
+  private firstEmptySeat(room: ActiveRoomState): number {
+    const taken = new Set(Array.from(room.players.values()).map((p) => p.seat));
+    let seat = 0;
+    while (taken.has(seat)) seat++;
+    return seat;
+  }
+
+  /** Seats a bot in a waiting room. Throws when the seat or the court is taken, or a match is on. */
+  public addBot(room: ActiveRoomState, config: AddBotConfig = {}, fallback: BotDifficulty = "MEDIUM"): ActivePlayerState {
     if (room.state !== "LOBBY") throw new Error("Bots can only take a seat before the match begins");
     if (room.players.size >= room.maxPlayers) throw new Error("Every throne is already taken");
+    const seat = config.seat ?? this.firstEmptySeat(room);
+    if (seat >= room.maxPlayers) throw new Error("There is no such seat in this court");
+    if (Array.from(room.players.values()).some((p) => p.seat === seat)) throw new Error("That seat is already taken");
 
     const taken = new Set(Array.from(room.players.values()).map((p) => p.username.toLowerCase()));
-    let name = seat.name?.trim();
-    let archetype = seat.archetype;
+    let name = config.name?.trim();
+    let archetype = config.archetype;
     if (!name || taken.has(name.toLowerCase())) {
       const persona = BOT_PERSONAS.find((p) => !taken.has(p.name.toLowerCase()));
       name = persona?.name ?? `Courtier ${room.players.size + 1} AI`;
@@ -283,12 +297,13 @@ export class RoomManager {
       playerCode: `BOT${id.slice(4, 8).toUpperCase()}`,
       username: name,
       avatar: botAvatar(name, archetype),
+      seat,
       isHost: false,
       isReady: true,
       score: 0,
       isConnected: true,
       isBot: true,
-      botDifficulty: seat.difficulty ?? fallback,
+      botDifficulty: config.difficulty ?? fallback,
       botArchetype: archetype,
       botEmotion: "CALM",
     };

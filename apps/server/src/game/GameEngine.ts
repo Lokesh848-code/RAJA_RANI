@@ -40,6 +40,8 @@ export interface ActivePlayerState {
   playerCode: string;
   username: string;
   avatar: string;
+  /** Place round the table, counted clockwise from 0. */
+  seat: number;
   socketId?: string;
   isHost: boolean;
   isReady: boolean;
@@ -99,6 +101,8 @@ export interface ActiveRoomState {
 
   // AI bots
   botPace?: BotPace;
+  /** A fixed time (ms) for every bot turn, instead of the pace. */
+  botTurnMs?: number;
   /** Shorter kulukkal for brisk bot matches (ms). */
   kulukkalMs?: number;
   /** Begins by itself: a solo bot match once its host sits down, a matchmade one once everybody has. */
@@ -152,11 +156,13 @@ export class GameEngine {
   // Returns masked public state safe to broadcast to any player in the room
   public static getPublicRoomView(room: ActiveRoomState): RoomStateView {
     const showAllRoles = room.state === "ROUND_RESULTS" || room.state === "MATCH_FINISHED";
-    const publicPlayers: PublicPlayerInfo[] = Array.from(room.players.values()).map((p) => ({
+    const inSeatOrder = Array.from(room.players.values()).sort((a, b) => a.seat - b.seat);
+    const publicPlayers: PublicPlayerInfo[] = inSeatOrder.map((p) => ({
       userId: p.userId,
       playerCode: p.playerCode,
       username: p.username,
       avatar: p.avatar,
+      seat: p.seat,
       isHost: p.isHost,
       isReady: p.isReady,
       score: p.score,

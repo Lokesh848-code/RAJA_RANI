@@ -82,16 +82,23 @@ const SEATS_FOR: Record<number, SeatNo[]> = {
 };
 
 export interface SeatedPlayer {
+  /** The sofa in the painting, as this viewer sees it. */
   seat: SeatNo;
+  /** The place round the table, the same for every viewer. */
+  place: number;
   player: PublicPlayerInfo | null;
 }
 
-/** Everyone keeps their turn order round the table; the viewer always sits at the near sofa. */
+/** Everyone keeps their own place round the table; the viewer always sits at the near sofa. */
 export function seatPlayers(players: PublicPlayerInfo[], size: number, myUserId?: string): SeatedPlayer[] {
   const count = Math.min(7, Math.max(5, size, players.length));
-  const mine = Math.max(0, players.findIndex((p) => p.userId === myUserId));
-  const slots: (PublicPlayerInfo | null)[] = Array.from({ length: count }, (_, i) => players[i] ?? null);
-  return SEATS_FOR[count].map((seat, i) => ({ seat, player: slots[(mine + i) % count] }));
+  const slots: (PublicPlayerInfo | null)[] = Array.from({ length: count }, () => null);
+  players.forEach((p, i) => (slots[p.seat ?? i] = p));
+  const mine = Math.max(0, slots.findIndex((p) => p?.userId === myUserId));
+  return SEATS_FOR[count].map((seat, i) => {
+    const place = (mine + i) % count;
+    return { seat, place, player: slots[place] };
+  });
 }
 
 /** Seated sprites are 600x720 with the lap resting on the bottom edge. */

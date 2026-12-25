@@ -8,7 +8,7 @@ import {
   ServerToClientEvents,
   GAME_TIMINGS,
   BotDifficultySchema,
-  BotSeatSchema,
+  AddBotSchema,
 } from "@raja-rani/shared";
 import { BotOrchestrator } from "../bots/orchestrator";
 import { readTell } from "../bots/strategies";
@@ -563,9 +563,9 @@ export function setupSocketGateway(
       return room;
     };
 
-    on("room:add-bot", (seat: unknown) => {
+    on("room:add-bot", (bot: unknown) => {
       const room = hostLobby();
-      const parsed = BotSeatSchema.safeParse(seat ?? {});
+      const parsed = AddBotSchema.safeParse(bot ?? {});
       if (!parsed.success) throw new Error("Invalid bot settings");
       roomManager.addBot(room, parsed.data);
       broadcastRoomUpdate(room.roomCode);

@@ -42,6 +42,19 @@ export class BotOrchestrator {
     return Math.round((lo + this.rng() * (hi - lo)) * extra * this.paceScale);
   }
 
+  /** How long a bot takes over its own turn. Always inside the turn clock, or the court would choose for it. */
+  private turnDelay(room: ActiveRoomState, extra = 1): number {
+    const ms = room.botTurnMs ? room.botTurnMs * this.paceScale : this.delay(room.botPace, extra);
+    if (!room.turnEndsAt) return ms;
+    return Math.max(0, Math.min(ms, room.turnEndsAt - Date.now() - 1500));
+  }
+
+  /** Table talk is spread over the time the seeker spends thinking. */
+  private talkDelay(room: ActiveRoomState): number {
+    if (!room.botTurnMs) return this.delay(room.botPace, 0.45);
+    return Math.round(room.botTurnMs * (0.15 + this.rng() * 0.55) * this.paceScale);
+  }
+
   private queue(room: ActiveRoomState, key: string, ms: number, fn: () => void) {
     let map = this.timers.get(room.roomCode);
     if (!map) this.timers.set(room.roomCode, (map = new Map()));
@@ -87,7 +100,7 @@ export class BotOrchestrator {
 
     if (room.state === "CHIT_PICKING" && actor?.isBot) {
       const key = `reveal:${round}:${actor.userId}`;
-      this.queue(room, key, this.delay(room.botPace), () => {
+      this.queue(room, key, this.turnDelay(room), () => {
         if (room.state !== "CHIT_PICKING" || room.currentGuesserId !== actor.userId || room.currentRound !== round) return;
         if (!actor.isBot) return; // the human took their seat back
         const role = actor.assignedRole as GameRole;
@@ -110,7 +123,7 @@ export class BotOrchestrator {
         const holds = !!p.assignedRole && p.assignedRole === room.currentTargetRole;
         const talk = decideTableTalk(p.botDifficulty ?? "MEDIUM", holds, this.rng);
         if (!talk) continue; // stays silent this hunt
-        this.queue(room, key, Math.round(this.delay(room.botPace, 0.45)), () => {
+        this.queue(room, key, this.talkDelay(room), () => {
           if (room.state !== "GUESSING_PHASE" || room.currentRound !== round || (room.huntIndex ?? 0) !== hunt) return;
           if (room.confirmedRoleUsers?.has(p.userId)) return;
           this.speak(room, p, pick(LINES[talk], this.rng), talk);
@@ -125,7 +138,7 @@ export class BotOrchestrator {
           if (this.rng() < 0.3) this.speak(room, actor, pick(LINES.seekerThinking, this.rng));
         }
         // Deliberate a little longer than the table talk takes to arrive
-        this.queue(room, key, this.delay(room.botPace, 1.6), async () => {
+        this.queue(room, key, this.turnDelay(room, 1.6), async () => {
           if (
             room.state !== "GUESSING_PHASE" ||
             room.currentGuesserId !== actor.userId ||

@@ -1,10 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { GameEngine, type ActiveRoomState, type ActivePlayerState } from "../src/game/GameEngine";
 import { RoomManager } from "../src/game/RoomManager";
 import { buildObservation, hiddenSuspects } from "../src/bots/observation";
+import { BotOrchestrator } from "../src/bots/orchestrator";
 import { chooseSuspect, decideTableTalk, readTell, type Rng } from "../src/bots/strategies";
 import { LINES } from "../src/bots/personas";
-import type { BotDifficulty, GameRole } from "@raja-rani/shared";
+import { BOT_HOSTED_TURN_MS, type BotDifficulty, type GameRole } from "@raja-rani/shared";
 
 /** Small deterministic random source (mulberry32). */
 function seeded(seed: number): Rng {
@@ -27,6 +28,7 @@ function makeRoom(size: number, difficulty: BotDifficulty = "MEDIUM"): ActiveRoo
       playerCode: `P${i}`,
       username: i === 0 ? "Human" : `Bot ${i}`,
       avatar: "a",
+      seat: i,
       isHost: i === 0,
       isReady: true,
       score: 0,
@@ -224,6 +226,20 @@ describe("bot seats in rooms", () => {
     expect(() => rm.removeBot(room, "bot_missing")).toThrow();
   });
 
+  it("seats a bot exactly where the host asks, and keeps everyone in place when one leaves", () => {
+    const room = lobby(6);
+    const right = rm.addBot(room, { seat: 5 });
+    const far = rm.addBot(room, { seat: 3 });
+    expect([right.seat, far.seat]).toEqual([5, 3]);
+    expect(() => rm.addBot(room, { seat: 3 })).toThrow(/already taken/);
+    expect(() => rm.addBot(room, { seat: 6 })).toThrow(/no such seat/);
+
+    rm.removeBot(room, far.userId);
+    expect(room.players.get(right.userId)!.seat).toBe(5);
+    expect(rm.fillWithBots(room)).toBe(4); // takes the gaps
+    expect(GameEngine.getPublicRoomView(room).players.map((p) => p.seat)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   it("refuses bot changes once the match is running", () => {
     const room = lobby(5);
     rm.fillWithBots(room);
@@ -242,5 +258,53 @@ describe("bot seats in rooms", () => {
     rm.makeStandIn(room, "human");
     expect(human.isBot && human.isStandIn).toBe(true);
     expect(rm.humanCount(room)).toBe(1); // a stand-in still holds a human's seat
+  });
+});
+
+describe("how long bots take in a hosted match", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** A bot is seeking; returns how long it takes to name someone. */
+  const thinkingTime = (setup: (room: ActiveRoomState) => void) => {
+    const room = makeRoom(5);
+    toGuessing(room);
+    room.players.get(room.currentGuesserId!)!.isBot = true;
+    room.players.set("watcher", { ...room.players.get("human")!, userId: "watcher", isBot: false });
+    setup(room);
+    const start = Date.now();
+    let took = -1;
+    const bots = new BotOrchestrator({
+      revealRoyal: () => undefined,
+      makeGuess: () => void (took = Date.now() - start),
+      say: () => undefined,
+      broadcast: () => undefined,
+    });
+    bots.schedule(room);
+    vi.advanceTimersByTime(60000);
+    bots.shutdown();
+    return took;
+  };
+
+  it("takes 20 seconds over a turn", () => {
+    expect(
+      thinkingTime((room) => {
+        room.botTurnMs = BOT_HOSTED_TURN_MS;
+        room.turnEndsAt = Date.now() + 30000;
+      })
+    ).toBe(20000);
+  });
+
+  it("still answers before the turn clock when it takes over late", () => {
+    expect(
+      thinkingTime((room) => {
+        room.botTurnMs = BOT_HOSTED_TURN_MS;
+        room.turnEndsAt = Date.now() + 12000;
+      })
+    ).toBe(10500);
+  });
+
+  it("leaves the quick pace of solo play alone", () => {
+    expect(thinkingTime((room) => (room.botPace = "NORMAL"))).toBeLessThan(5000);
   });
 });

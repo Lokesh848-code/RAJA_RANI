@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import {
   CreateRoomSchema,
   CreateAiMatchSchema,
+  BOT_HOSTED_TURN_MS,
   BOT_KULUKKAL_QUICK_MS,
   type BotDifficulty,
 } from "@raja-rani/shared";
@@ -31,7 +32,7 @@ router.post("/rooms", requireAuth, async (req: AuthenticatedRequest, res: Respon
         playerCode: req.user!.playerCode,
         avatar: req.user!.avatar,
       },
-      { maxPlayers, isPrivate, targetScore, roundsToPlay, teamId }
+      { maxPlayers, isPrivate, targetScore, roundsToPlay, teamId, botTurnMs: BOT_HOSTED_TURN_MS }
     );
 
     return res.status(201).json({

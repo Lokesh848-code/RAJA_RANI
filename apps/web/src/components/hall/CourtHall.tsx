@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { DEFAULT_ROLE_CONFIGS, type PublicPlayerInfo, type RoomStateView } from "@raja-rani/shared";
-import { Crown, Plus } from "lucide-react";
+import { Crown, Plus, X } from "lucide-react";
 import { BotCrest, BotFace } from "@/components/bots/BotCrest";
 import { PlayerAvatar, avatarOf, seatedAvatar } from "@/components/avatar/PlayerAvatar";
 import type { ChitSwap } from "./SwapNotice";
@@ -30,8 +30,10 @@ interface CourtHallProps {
   myUserId?: string;
   isMyTurnToGuess: boolean;
   onAccuse: (suspectId: string) => void;
-  /** Host only: seat a bot on an empty sofa. */
-  onSeatBot?: () => void;
+  /** Host only: seat a bot at this empty place. */
+  onSeatBot?: (place: number) => void;
+  /** Host only: send a bot away before the match. */
+  onRemoveBot?: (botId: string) => void;
   /** Host only: let a bot play for someone who dropped. */
   onStandIn?: (userId: string) => void;
   /** Leans in towards the table while the kulukkal runs. */
@@ -197,18 +199,18 @@ function Sitter({ seat, player, mode, ...rest }: CourtHallProps & SeatedPlayer) 
 }
 
 function Plate(props: CourtHallProps & SeatedPlayer) {
-  const { room, seat, player, mode, swap, speech, onAccuse, onSeatBot, onStandIn } = props;
+  const { room, seat, place, player, mode, swap, speech, onAccuse, onSeatBot, onRemoveBot, onStandIn } = props;
   const art = HALL[mode];
   const { plate } = art.seats[seat];
   const style = {
     "--x": plate.x / art.w,
     "--y": plate.y / art.h,
   } as React.CSSProperties;
-  const place = `hall-plate hall-plate--${seat} ${plate.above ? "hall-plate--above" : ""}`;
+  const base = `hall-plate hall-plate--${seat} ${plate.above ? "hall-plate--above" : ""}`;
 
   if (!player) {
     return onSeatBot ? (
-      <button type="button" className={`${place} is-empty`} style={style} onClick={onSeatBot} aria-label="Seat an AI bot here">
+      <button type="button" className={`${base} is-empty`} style={style} onClick={() => onSeatBot(place)} aria-label="Seat an AI bot here">
         <Plus aria-hidden="true" />
         <span className="hall-plate-text">
           <b>Empty seat</b>
@@ -216,7 +218,7 @@ function Plate(props: CourtHallProps & SeatedPlayer) {
         </span>
       </button>
     ) : (
-      <div className={`${place} is-empty`} style={style}>
+      <div className={`${base} is-empty`} style={style}>
         <span className="hall-plate-text">
           <b>Empty seat</b>
           <small>Awaiting a guest</small>
@@ -281,7 +283,7 @@ function Plate(props: CourtHallProps & SeatedPlayer) {
       </span>
     </>
   );
-  const cls = `${place} ${isSelf ? "is-self" : ""} ${isGuesser ? "is-turn" : ""} ${canGuess ? "is-suspect" : ""} ${away ? "is-away" : ""} ${justSwapped ? "is-swapped" : ""}`;
+  const cls = `${base} ${isSelf ? "is-self" : ""} ${isGuesser ? "is-turn" : ""} ${canGuess ? "is-suspect" : ""} ${away ? "is-away" : ""} ${justSwapped ? "is-swapped" : ""}`;
 
   if (canGuess) {
     return (
@@ -299,6 +301,17 @@ function Plate(props: CourtHallProps & SeatedPlayer) {
   return (
     <div className={cls} style={style}>
       {body}
+      {player.isBot && onRemoveBot && (
+        <button
+          type="button"
+          className="hall-plate-remove"
+          onClick={() => onRemoveBot(player.userId)}
+          title="Remove this bot"
+          aria-label={`Remove ${player.username}`}
+        >
+          <X aria-hidden="true" />
+        </button>
+      )}
       {away && onStandIn && (
         <button
           type="button"

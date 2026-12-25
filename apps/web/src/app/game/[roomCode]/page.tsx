@@ -391,7 +391,8 @@ export default function GameScreen() {
         myUserId={user?.id}
         isMyTurnToGuess={isMyTurnToGuess}
         onAccuse={handleMakeGuess}
-        onSeatBot={inLobby && isHost ? () => socket?.emit("room:add-bot", { difficulty: "MEDIUM" }) : undefined}
+        onSeatBot={inLobby && isHost ? (seat) => socket?.emit("room:add-bot", { difficulty: "MEDIUM", seat }) : undefined}
+        onRemoveBot={inLobby && isHost ? (id) => socket?.emit("room:remove-bot", id) : undefined}
         onStandIn={isHost ? (id) => socket?.emit("room:replace-with-bot", id) : undefined}
         focusTable={!!activeKulukkal}
         swap={shownSwap}
